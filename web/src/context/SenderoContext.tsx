@@ -765,7 +765,6 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const simulateIncomingP1Alert = useCallback(() => {
-    if (CONECTADO) return; // en modo conectado las alertas llegan del servidor
     const num = 4818 + alertas.length;
     const nueva: Alerta = {
       id: `alr-00${num}`,

@@ -56,7 +56,6 @@ export const AlertasDashboardPage: React.FC = () => {
     ia4FallbackActive,
     setIa4FallbackActive,
     simulateIncomingP1Alert,
-    modoConectado,
   } = useSendero();
   const navigate = useNavigate();
 
@@ -136,16 +135,14 @@ export const AlertasDashboardPage: React.FC = () => {
           >
             {ia4FallbackActive ? 'IA-4 en respaldo (>200 ms)' : 'Simular respaldo IA-4'}
           </button>
-          {!modoConectado && (
-            <button
-              type="button"
-              className="btn btn-outline-blue btn-sm"
-              onClick={simulateIncomingP1Alert}
-            >
-              <BellRing size={14} />
-              Simular alerta P1
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-outline-blue btn-sm"
+            onClick={simulateIncomingP1Alert}
+          >
+            <BellRing size={14} />
+            Simular alerta P1
+          </button>
         </div>
       </div>
 

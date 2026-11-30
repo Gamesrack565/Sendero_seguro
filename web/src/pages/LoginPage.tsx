@@ -7,17 +7,14 @@ import { useSendero } from '../context/SenderoContext';
 
 // W-01. Inicio de sesión web (pág. 47, CU-02, RF-1, RF-2, P1)
 export const LoginPage: React.FC = () => {
-  const { login, modoConectado } = useSendero();
+  const { login } = useSendero();
   const navigate = useNavigate();
 
   // Estado inicial alineado al mockup W-01 para ilustrar el control de perfil y permitir acceso rápido
-  // En modo conectado el formulario empieza vacío: las cuentas y contraseñas son las del servidor
-  const [identificador, setIdentificador] = useState(modoConectado ? '' : '2023630417');
-  const [password, setPassword] = useState(modoConectado ? '' : 'Password123');
+  const [identificador, setIdentificador] = useState('2023630417');
+  const [password, setPassword] = useState('Password123');
   const [errorMsg, setErrorMsg] = useState<string | null>(
-    modoConectado
-      ? null
-      : 'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
+    'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
   );
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
 
@@ -38,10 +35,9 @@ export const LoginPage: React.FC = () => {
 
   const quickFill = async (id: string, pwd: string, autoSubmit = false) => {
     setIdentificador(id);
-    // Modo conectado: solo se llena la cuenta; la contraseña se escribe a mano
-    setPassword(modoConectado ? '' : pwd);
+    setPassword(pwd);
     setErrorMsg(null);
-    if (autoSubmit && !modoConectado) {
+    if (autoSubmit) {
       const res = await login(id, pwd);
       if (!res.ok) {
         setErrorMsg(res.error ?? 'Error al iniciar sesión.');
@@ -157,13 +153,7 @@ export const LoginPage: React.FC = () => {
             }}
           >
             <div style={{ fontWeight: 700, marginBottom: 8, color: 'var(--text-primary)' }}>
-              {modoConectado ? (
-                <>Cuentas DEMO del servidor (escribe la contraseña que se eligió al cargar los datos)</>
-              ) : (
-                <>
-                  Cuentas de prueba (contraseña: <code className="mono">Password123</code>)
-                </>
-              )}
+              Cuentas de prueba (contraseña: <code className="mono">Password123</code>)
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
