@@ -28,6 +28,10 @@ export const ConsoleLayout: React.FC = () => {
     dismissPriorityBanner,
     updateUnitStatus,
     logout,
+    modoConectado,
+    cargando,
+    errorCarga,
+    recargar,
   } = useSendero();
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,7 +40,7 @@ export const ConsoleLayout: React.FC = () => {
 
   const isAdmin = currentUser.rol === 'ADMINISTRADOR';
   const activeAlertsCount = alertas.filter(
-    (a) => a.estado !== 'CERRADA' && a.estado !== 'CANCELADA'
+    (a) => !['CERRADA', 'CANCELADA', 'EXPIRADA'].includes(a.estado)
   ).length;
   const pendingReportsCount = reportes.filter((r) => r.estado === 'PENDIENTE').length;
 
@@ -289,6 +293,14 @@ export const ConsoleLayout: React.FC = () => {
         </aside>
 
         <main className="main-content">
+          {modoConectado && errorCarga && (
+            <div className="card card-pad" style={{ marginBottom: 12, borderColor: '#8350c4' }}>
+              <strong>No se pudieron cargar los datos del servidor.</strong> {errorCarga}{' '}
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => void recargar()} disabled={cargando}>
+                Reintentar
+              </button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

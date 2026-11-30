@@ -7,20 +7,23 @@ import { useSendero } from '../context/SenderoContext';
 
 // W-01. Inicio de sesión web (pág. 47, CU-02, RF-1, RF-2, P1)
 export const LoginPage: React.FC = () => {
-  const { login } = useSendero();
+  const { login, modoConectado } = useSendero();
   const navigate = useNavigate();
 
   // Estado inicial alineado al mockup W-01 para ilustrar el control de perfil y permitir acceso rápido
-  const [identificador, setIdentificador] = useState('2023630417');
-  const [password, setPassword] = useState('Password123');
+  // En modo conectado el formulario empieza vacío: las cuentas y contraseñas son las del servidor
+  const [identificador, setIdentificador] = useState(modoConectado ? '' : '2023630417');
+  const [password, setPassword] = useState(modoConectado ? '' : 'Password123');
   const [errorMsg, setErrorMsg] = useState<string | null>(
-    'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
+    modoConectado
+      ? null
+      : 'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
   );
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = login(identificador, password);
+    const res = await login(identificador, password);
     if (!res.ok) {
       setErrorMsg(res.error ?? 'Error al iniciar sesión.');
       return;
@@ -33,12 +36,13 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const quickFill = (id: string, pwd: string, autoSubmit = false) => {
+  const quickFill = async (id: string, pwd: string, autoSubmit = false) => {
     setIdentificador(id);
-    setPassword(pwd);
+    // Modo conectado: solo se llena la cuenta; la contraseña se escribe a mano
+    setPassword(modoConectado ? '' : pwd);
     setErrorMsg(null);
-    if (autoSubmit) {
-      const res = login(id, pwd);
+    if (autoSubmit && !modoConectado) {
+      const res = await login(id, pwd);
       if (!res.ok) {
         setErrorMsg(res.error ?? 'Error al iniciar sesión.');
       } else if (res.user?.rol === 'ADMINISTRADOR') {
@@ -153,7 +157,13 @@ export const LoginPage: React.FC = () => {
             }}
           >
             <div style={{ fontWeight: 700, marginBottom: 8, color: 'var(--text-primary)' }}>
-              Cuentas de prueba (contraseña: <code className="mono">Password123</code>)
+              {modoConectado ? (
+                <>Cuentas DEMO del servidor (escribe la contraseña que se eligió al cargar los datos)</>
+              ) : (
+                <>
+                  Cuentas de prueba (contraseña: <code className="mono">Password123</code>)
+                </>
+              )}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button

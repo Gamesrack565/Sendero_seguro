@@ -30,9 +30,16 @@ export const AlertaDetallePage: React.FC = () => {
     acusarReciboAlerta,
     cambiarEstadoAlerta,
     cerrarAlerta,
+    modoConectado,
+    cargarDetalleAlerta,
   } = useSendero();
 
   const alerta = alertas.find((a) => a.id === id);
+
+  // Modo conectado: al abrir la alerta se pide su detalle y su línea de tiempo al servidor
+  useEffect(() => {
+    if (modoConectado && id) void cargarDetalleAlerta(id);
+  }, [modoConectado, id, cargarDetalleAlerta]);
 
   const [estadoSelect, setEstadoSelect] = useState<AlertaEstado>('EN_ATENCION');
   const [resultado, setResultado] = useState('');
@@ -70,8 +77,8 @@ export const AlertaDetallePage: React.FC = () => {
     currentUser?.rol === 'OPERADOR' && currentUser.unidad_id === alerta.unidad_asignada_id;
   const elapsedSec = alerta.segundos_transcurridos_inicial + tick;
 
-  const handleAcusar = () => {
-    const res = acusarReciboAlerta(alerta.id);
+  const handleAcusar = async () => {
+    const res = await acusarReciboAlerta(alerta.id);
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'No se pudo acusar recibo.' });
     } else {
@@ -82,11 +89,11 @@ export const AlertaDetallePage: React.FC = () => {
     }
   };
 
-  const handleCambiarEstado = (nuevo: AlertaEstado) => {
+  const handleCambiarEstado = async (nuevo: AlertaEstado) => {
     setEstadoSelect(nuevo);
     if (!yaAcusada || yaCerrada) return;
     if (nuevo === 'CERRADA') return; // El cierre se realiza con el botón "Cerrar alerta" tras elegir Resultado
-    const res = cambiarEstadoAlerta(alerta.id, nuevo);
+    const res = await cambiarEstadoAlerta(alerta.id, nuevo);
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'Transición no válida.' });
     } else {
@@ -94,8 +101,8 @@ export const AlertaDetallePage: React.FC = () => {
     }
   };
 
-  const handleCerrar = () => {
-    const res = cerrarAlerta(alerta.id, resultado, observaciones);
+  const handleCerrar = async () => {
+    const res = await cerrarAlerta(alerta.id, resultado, observaciones);
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'No se pudo cerrar la alerta.' });
       return;

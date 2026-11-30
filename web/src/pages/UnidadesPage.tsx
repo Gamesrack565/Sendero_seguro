@@ -60,14 +60,14 @@ export const UnidadesPage: React.FC = () => {
     );
   };
 
-  const handleRegistrarUnidad = (e: React.FormEvent) => {
+  const handleRegistrarUnidad = async (e: React.FormEvent) => {
     e.preventDefault();
     const ops = operadoresTexto
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const res = registrarUnidad({
+    const res = await registrarUnidad({
       corporacion_id: corpId,
       nombre: claveUnidad,
       operadores_nombres: ops,
@@ -85,9 +85,9 @@ export const UnidadesPage: React.FC = () => {
     setClaveUnidad('');
   };
 
-  const handleRegistrarCorp = (e: React.FormEvent) => {
+  const handleRegistrarCorp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = registrarCorporacion({
+    const res = await registrarCorporacion({
       nombre: corpNombre,
       tipo: corpTipo,
       canal_codigo: corpCanal,

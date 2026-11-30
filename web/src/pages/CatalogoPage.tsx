@@ -87,7 +87,7 @@ export const CatalogoPage: React.FC = () => {
     setFeedback(null);
   };
 
-  const handleGuardar = (e: React.FormEvent) => {
+  const handleGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrador) return;
 
@@ -111,7 +111,7 @@ export const CatalogoPage: React.FC = () => {
       activo,
     };
 
-    const res = guardarTipoCatalogo(payload, esNuevo);
+    const res = await guardarTipoCatalogo(payload, esNuevo);
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'Error al guardar el tipo.' });
       return;
@@ -139,8 +139,8 @@ export const CatalogoPage: React.FC = () => {
     }
   };
 
-  const handlePublicar = () => {
-    const res = publicarBorradorCatalogo();
+  const handlePublicar = async () => {
+    const res = await publicarBorradorCatalogo();
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'No se puede publicar aún.' });
       return;

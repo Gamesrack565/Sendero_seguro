@@ -117,11 +117,11 @@ export const CanalizacionPage: React.FC = () => {
     ]);
   };
 
-  const handleGuardar = (e: React.FormEvent) => {
+  const handleGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrador || !selectedTipo) return;
 
-    const res = guardarReglaCanalizacion({
+    const res = await guardarReglaCanalizacion({
       version_catalogo_id: borrador.id,
       tipo_incidente_id: selectedTipo.tipo_incidente_id,
       corporacion_destino_id: corporacionId,

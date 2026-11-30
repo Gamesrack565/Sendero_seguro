@@ -58,10 +58,10 @@ export const UsuariosPage: React.FC = () => {
   const getCorpName = (id: number) =>
     corporaciones.find((c) => c.id === id)?.nombre ?? '';
 
-  const handleGuardarPerfil = (e: React.FormEvent) => {
+  const handleGuardarPerfil = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser) return;
-    const res = asignarPerfilUsuario(
+    const res = await asignarPerfilUsuario(
       selectedUser.id,
       perfil,
       perfil === 'OPERADOR' ? unidadId : undefined,
@@ -77,7 +77,7 @@ export const UsuariosPage: React.FC = () => {
     });
   };
 
-  const handleEstado = (nuevoEstado: UsuarioEstado) => {
+  const handleEstado = async (nuevoEstado: UsuarioEstado) => {
     if (!selectedUser) return;
     const motivoFinal =
       motivo.trim().length >= 10
@@ -85,7 +85,7 @@ export const UsuariosPage: React.FC = () => {
         : nuevoEstado === 'ACTIVA'
           ? 'Desbloqueo verificado por Dirección de Seguridad Escolar'
           : 'Suspensión preventiva solicitada por Administración';
-    const res = cambiarEstadoUsuario(selectedUser.id, nuevoEstado, motivoFinal);
+    const res = await cambiarEstadoUsuario(selectedUser.id, nuevoEstado, motivoFinal);
     if (!res.ok) {
       setFeedback({ tipo: 'err', texto: res.error ?? 'Error al cambiar estado.' });
       return;

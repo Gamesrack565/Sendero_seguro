@@ -5,9 +5,11 @@ import { computeSha256HexSync } from '../utils/crypto';
 
 // Vista de auditoría de la tabla bitacora (RNF16 - solo inserción encadenada con SHA-256)
 export const BitacoraPage: React.FC = () => {
-  const { bitacora } = useSendero();
+  const { bitacora, modoConectado, bitacoraIntegra } = useSendero();
 
   const integridadOk = useMemo(() => {
+    // En modo conectado la cadena la verifica el servidor (GET /bitacora/verificar)
+    if (modoConectado) return bitacoraIntegra !== false;
     for (let i = 0; i < bitacora.length; i++) {
       const e = bitacora[i];
       const expectedPrev = i === 0 ? '0'.repeat(64) : bitacora[i - 1].hash;
@@ -16,7 +18,7 @@ export const BitacoraPage: React.FC = () => {
       if (computeSha256HexSync(payload) !== e.hash) return false;
     }
     return true;
-  }, [bitacora]);
+  }, [bitacora, modoConectado, bitacoraIntegra]);
 
   return (
     <div>

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Download, FileText, Printer, X } from 'lucide-react';
-import { INITIAL_ESTADISTICAS } from '../data/mockData';
 import { useSendero } from '../context/SenderoContext';
 import { descargarArchivoCsv, generarCsvEstadistico } from '../utils/exporters';
 
@@ -42,7 +41,8 @@ function computeMedian(nums: number[]): number {
 
 // W-04. Tablero y exportación (pág. 50, CU-37, CU-38, RF-26, P13, X-02, X-03)
 export const TableroPage: React.FC = () => {
-  const { currentUser, registrarBitacora } = useSendero();
+  const { currentUser, registrarBitacora, estadisticas, modoConectado, reportes, medianaAcuseServidor } =
+    useSendero();
 
   const [periodoId, setPeriodoId] = useState('30d');
   const [tipoFiltro, setTipoFiltro] = useState('Todos');
@@ -55,17 +55,18 @@ export const TableroPage: React.FC = () => {
   const periodoActual = PERIODOS.find((p) => p.id === periodoId) ?? PERIODOS[1];
 
   const registrosFiltrados = useMemo(() => {
-    return INITIAL_ESTADISTICAS.filter((r) => {
+    return estadisticas.filter((r) => {
       if (periodoId === '7d' && r.dia_indice < 23) return false;
       if (tipoFiltro !== 'Todos' && r.tipo !== tipoFiltro) return false;
       if (estadoFiltro !== 'Todos' && r.estado_final !== estadoFiltro) return false;
       if (zonaFiltro !== 'Zacatenco y Lindavista' && r.zona_macro !== zonaFiltro) return false;
       return true;
     });
-  }, [periodoId, tipoFiltro, estadoFiltro, zonaFiltro]);
+  }, [estadisticas, periodoId, tipoFiltro, estadoFiltro, zonaFiltro]);
 
   // Factor escala si se elige 90 días o 12 meses (respetando validación Periodo <= 12 meses)
-  const scaleFactor = periodoId === '90d' ? 2.8 : periodoId === '12m' ? 10.4 : 1;
+  // En modo conectado no se escala: se muestran solo las alertas reales de los últimos 30 días
+  const scaleFactor = modoConectado ? 1 : periodoId === '90d' ? 2.8 : periodoId === '12m' ? 10.4 : 1;
 
   const stats = useMemo(() => {
     const total = Math.round(registrosFiltrados.length * scaleFactor);
@@ -82,26 +83,49 @@ export const TableroPage: React.FC = () => {
 
     // Mediana de acuse (en default 30d/Todos/Zacatenco muestra exactamente 52 s)
     const isDefault =
+      !modoConectado &&
       periodoId === '30d' &&
       tipoFiltro === 'Todos' &&
       estadoFiltro === 'Todos' &&
       zonaFiltro === 'Zacatenco y Lindavista';
 
-    const medianaAcuse = isDefault
-      ? 52
-      : computeMedian(registrosFiltrados.map((r) => r.seg_a_acuse));
+    // Modo conectado: sin filtros de tipo/estado se usa la mediana que calcula el servidor (30 días);
+    // con filtros, la de las alertas filtradas que sí tienen acuse cargado.
+    const conAcuse = registrosFiltrados.map((r) => r.seg_a_acuse).filter((s) => s > 0);
+    const medianaAcuse: number | string = modoConectado
+      ? tipoFiltro === 'Todos' && estadoFiltro === 'Todos' && medianaAcuseServidor !== null
+        ? medianaAcuseServidor
+        : conAcuse.length
+          ? computeMedian(conAcuse)
+          : '—'
+      : isDefault
+        ? 52
+        : computeMedian(registrosFiltrados.map((r) => r.seg_a_acuse));
 
-    const reportesPublicados = isDefault
-      ? 83
-      : Math.max(4, Math.round(total * 0.66));
-    const reportesRechazados = isDefault
-      ? 21
-      : Math.max(1, Math.round(reportesPublicados * 0.25));
+    const reportesPublicados = modoConectado
+      ? reportes.filter((r) => r.estado === 'PUBLICADO').length
+      : isDefault
+        ? 83
+        : Math.max(4, Math.round(total * 0.66));
+    const reportesRechazados = modoConectado
+      ? reportes.filter((r) => r.estado === 'RECHAZADO').length
+      : isDefault
+        ? 21
+        : Math.max(1, Math.round(reportesPublicados * 0.25));
+    // Modo conectado: el día 29 es hoy; modo simulado: fechas fijas del prototipo
+    const inicioSerie = modoConectado
+      ? (() => {
+          const d = new Date();
+          d.setHours(12, 0, 0, 0);
+          d.setDate(d.getDate() - 29);
+          return d;
+        })()
+      : new Date('2026-09-12T12:00:00-06:00');
 
     // Serie diaria de 30 barras
     const porDia = Array.from({ length: 30 }, (_, dia) => {
       const count = registrosFiltrados.filter((r) => r.dia_indice === dia).length;
-      const d = new Date('2026-09-12T12:00:00-06:00');
+      const d = new Date(inicioSerie);
       d.setDate(d.getDate() + dia);
       const label = d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
       return { dia, label, count: Math.round(count * scaleFactor) };
@@ -120,7 +144,12 @@ export const TableroPage: React.FC = () => {
     registrosFiltrados.forEach((r) => {
       tipoMap.set(r.tipo, (tipoMap.get(r.tipo) ?? 0) + 1);
     });
-    const topTipos = [
+    const topTipos = modoConectado
+      ? Array.from(tipoMap.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([nombre, count]) => ({ nombre, corto: nombre, count, gray: /gen[eé]rica/i.test(nombre) }))
+      : [
       { nombre: 'Asalto o robo', corto: 'Asalto o robo', count: Math.round((tipoMap.get('Asalto o robo') ?? 0) * scaleFactor), gray: false },
       { nombre: 'Persona sospechosa siguiéndome', corto: 'Persona sospechosa', count: Math.round((tipoMap.get('Persona sospechosa siguiéndome') ?? 0) * scaleFactor), gray: false },
       { nombre: 'Acoso', corto: 'Acoso', count: Math.round((tipoMap.get('Acoso') ?? 0) * scaleFactor), gray: false },
@@ -128,7 +157,16 @@ export const TableroPage: React.FC = () => {
     ];
 
     // Alertas por semana para reporte X-03
-    const semanas = [
+    const rangoDe = (desde: number, hasta: number) => `${porDia[desde].label}–${porDia[hasta].label}`;
+    const semanas = modoConectado
+      ? [
+          { rango: rangoDe(0, 6), count: porDia.slice(0, 7).reduce((s, x) => s + x.count, 0), incompleta: false },
+          { rango: rangoDe(7, 13), count: porDia.slice(7, 14).reduce((s, x) => s + x.count, 0), incompleta: false },
+          { rango: rangoDe(14, 20), count: porDia.slice(14, 21).reduce((s, x) => s + x.count, 0), incompleta: false },
+          { rango: rangoDe(21, 27), count: porDia.slice(21, 28).reduce((s, x) => s + x.count, 0), incompleta: false },
+          { rango: `${rangoDe(28, 29)}*`, count: porDia.slice(28, 30).reduce((s, x) => s + x.count, 0), incompleta: true },
+        ]
+      : [
       { rango: '12–18 sep', count: porDia.slice(0, 7).reduce((s, x) => s + x.count, 0), incompleta: false },
       { rango: '19–25 sep', count: porDia.slice(7, 14).reduce((s, x) => s + x.count, 0), incompleta: false },
       { rango: '26 sep–2 oct', count: porDia.slice(14, 21).reduce((s, x) => s + x.count, 0), incompleta: false },
@@ -152,7 +190,17 @@ export const TableroPage: React.FC = () => {
       topTipos,
       semanas,
     };
-  }, [registrosFiltrados, scaleFactor, periodoId, tipoFiltro, estadoFiltro, zonaFiltro]);
+  }, [
+    registrosFiltrados,
+    scaleFactor,
+    periodoId,
+    tipoFiltro,
+    estadoFiltro,
+    zonaFiltro,
+    modoConectado,
+    reportes,
+    medianaAcuseServidor,
+  ]);
 
   const maxDia = Math.max(1, ...stats.porDia.map((d) => d.count));
   const maxTopTipo = Math.max(1, ...stats.topTipos.map((t) => t.count));
@@ -254,7 +302,7 @@ export const TableroPage: React.FC = () => {
               value={tipoFiltro}
               onChange={(e) => setTipoFiltro(e.target.value)}
             >
-              {TIPOS_FILTRO.map((t) => (
+              {(modoConectado ? ['Todos', ...Array.from(new Set(estadisticas.map((r) => r.tipo)))] : TIPOS_FILTRO).map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -416,9 +464,9 @@ export const TableroPage: React.FC = () => {
               marginTop: 8,
             }}
           >
-            <span>12 sep</span>
-            <span>27 sep</span>
-            <span>11 oct</span>
+            <span>{modoConectado ? stats.porDia[0].label : '12 sep'}</span>
+            <span>{modoConectado ? stats.porDia[15].label : '27 sep'}</span>
+            <span>{modoConectado ? stats.porDia[29].label : '11 oct'}</span>
           </div>
         </section>
 
@@ -552,7 +600,10 @@ export const TableroPage: React.FC = () => {
                     Alertas y reportes comunitarios
                   </h2>
                   <div style={{ fontSize: 12.5, color: '#4e5868' }}>
-                    {periodoActual.rangoTexto} · {zonaFiltro} ·{' '}
+                    {modoConectado
+                      ? `${stats.porDia[0].label} – ${stats.porDia[29].label}`
+                      : periodoActual.rangoTexto}{' '}
+                    · {zonaFiltro} ·{' '}
                     {tipoFiltro === 'Todos' ? 'todos los tipos' : tipoFiltro}
                   </div>
                 </div>

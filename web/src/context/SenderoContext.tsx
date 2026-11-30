@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alerta,
   AlertaEstado,
@@ -6,6 +6,7 @@ import {
   EntradaBitacora,
   ModeloIA,
   ReglaCanalizacion,
+  RegistroEstadisticoAlerta,
   ReporteComunitario,
   RetroalimentacionIA,
   TipoIncidenteVersion,
@@ -19,6 +20,7 @@ import {
 import {
   INITIAL_ALERTAS,
   INITIAL_CORPORACIONES,
+  INITIAL_ESTADISTICAS,
   INITIAL_MODELOS_IA,
   INITIAL_REGLAS_V8,
   INITIAL_REPORTES,
@@ -30,7 +32,18 @@ import {
   buildInitialBitacora,
 } from '../data/mockData';
 import { computeSha256HexSync } from '../utils/crypto';
-import { consolaApi } from '../services/apiClient';
+import { apiConfig, consolaApi } from '../services/apiClient';
+import * as srv from '../services/servidor';
+
+/** true cuando VITE_USE_MOCK=false: los datos vienen del servidor real. */
+const CONECTADO = !apiConfig.useMock;
+const SESION_KEY = 'sendero_seguro_sesion_servidor_v1';
+
+export interface Resultado {
+  ok: boolean;
+  error?: string;
+}
+type Res = Resultado | Promise<Resultado>;
 
 export interface LoginResult {
   ok: boolean;
@@ -65,9 +78,19 @@ interface SenderoContextValue {
   retroalimentacionIA: RetroalimentacionIA[];
   bitacora: EntradaBitacora[];
   reentrenamientoInfo: { fecha: string; ejemplos: number };
+  estadisticas: RegistroEstadisticoAlerta[];
+
+  // Modo conectado al servidor
+  modoConectado: boolean;
+  cargando: boolean;
+  errorCarga: string | null;
+  bitacoraIntegra: boolean | null;
+  medianaAcuseServidor: number | null;
+  recargar: () => Promise<void>;
+  cargarDetalleAlerta: (alertaId: string) => Promise<void>;
 
   // Auth
-  login: (identificador: string, password: string) => LoginResult;
+  login: (identificador: string, password: string) => LoginResult | Promise<LoginResult>;
   logout: () => void;
 
   // Bitácora
@@ -81,23 +104,23 @@ interface SenderoContextValue {
 
   // Operador (W-02, W-03)
   updateUnitStatus: (unitId: string, estado: UnidadEstado) => void;
-  acusarReciboAlerta: (alertaId: string) => { ok: boolean; error?: string };
-  cambiarEstadoAlerta: (alertaId: string, nuevoEstado: AlertaEstado) => { ok: boolean; error?: string };
-  cerrarAlerta: (alertaId: string, resultado: string, observaciones: string) => { ok: boolean; error?: string };
+  acusarReciboAlerta: (alertaId: string) => Res;
+  cambiarEstadoAlerta: (alertaId: string, nuevoEstado: AlertaEstado) => Res;
+  cerrarAlerta: (alertaId: string, resultado: string, observaciones: string) => Res;
 
   // Moderación (W-05)
   moderarReporte: (
     reporteId: string,
     decision: 'PUBLICAR' | 'RECHAZAR',
     opciones: { motivo?: string; ocultarDatos?: boolean; unirConFolio?: string }
-  ) => void;
-  consultarIdentidadProtegida: (reporteId: string, justificacion: string) => { ok: boolean; error?: string };
+  ) => void | Promise<Resultado>;
+  consultarIdentidadProtegida: (reporteId: string, justificacion: string) => Res;
 
   // Catálogo y Canalización (W-06, W-07)
   validarCatalogoA08: () => ValidacionA08Resultado;
-  guardarTipoCatalogo: (tipo: TipoIncidenteVersion, esNuevo?: boolean) => { ok: boolean; error?: string };
-  publicarBorradorCatalogo: () => { ok: boolean; error?: string };
-  guardarReglaCanalizacion: (regla: Omit<ReglaCanalizacion, 'id'>) => { ok: boolean; error?: string };
+  guardarTipoCatalogo: (tipo: TipoIncidenteVersion, esNuevo?: boolean) => Res;
+  publicarBorradorCatalogo: () => Res;
+  guardarReglaCanalizacion: (regla: Omit<ReglaCanalizacion, 'id'>) => Res;
 
   // Corporaciones y Unidades (W-08)
   registrarUnidad: (data: {
@@ -105,12 +128,12 @@ interface SenderoContextValue {
     nombre: string;
     operadores_nombres: string[];
     tipos_incidente_ids: number[];
-  }) => { ok: boolean; error?: string };
+  }) => Res;
   registrarCorporacion: (data: {
     nombre: string;
     tipo: Corporacion['tipo'];
     canal_codigo: string;
-  }) => { ok: boolean; error?: string };
+  }) => Res;
 
   // Usuarios (W-09)
   asignarPerfilUsuario: (
@@ -118,12 +141,12 @@ interface SenderoContextValue {
     rol: UsuarioRol,
     unidadId: string | undefined,
     motivo: string
-  ) => { ok: boolean; error?: string };
+  ) => Res;
   cambiarEstadoUsuario: (
     userId: string,
     nuevoEstado: UsuarioEstado,
     motivo: string
-  ) => { ok: boolean; error?: string };
+  ) => Res;
 
   // Modelos IA (W-10)
   actualizarUmbralIA1: (umbral: number) => void;
@@ -166,6 +189,7 @@ interface PersistedState {
 }
 
 function loadPersistedState(): Partial<PersistedState> {
+  if (CONECTADO) return conectadoInicial();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
@@ -174,6 +198,35 @@ function loadPersistedState(): Partial<PersistedState> {
     return {};
   }
 }
+
+/** Estado inicial del modo conectado: listas vacías (se llenan desde el servidor) y la sesión guardada, si hay. */
+function conectadoInicial(): Partial<PersistedState> {
+  let currentUser: Usuario | null = null;
+  try {
+    const raw = window.sessionStorage.getItem(SESION_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as { token: string; usuario: Usuario };
+      consolaApi.setToken(s.token);
+      currentUser = s.usuario;
+    }
+  } catch {
+    // sin sesión guardada
+  }
+  return {
+    currentUser,
+    users: [],
+    corporaciones: [],
+    unidades: [],
+    versionesCatalogo: [],
+    tiposCatalogo: [],
+    reglasCanalizacion: [],
+    alertas: [],
+    reportes: [],
+    bitacora: [],
+  };
+}
+
+const ORDEN_ATENCION: AlertaEstado[] = ['ACUSADA', 'EN_ATENCION', 'ATENDIDA', 'CERRADA'];
 
 export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initial = useMemo(() => loadPersistedState(), []);
@@ -217,8 +270,14 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   );
 
-  // Persistencia local para operación offline de la PWA
+  const [cargando, setCargando] = useState(false);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [bitacoraIntegra, setBitacoraIntegra] = useState<boolean | null>(null);
+  const [medianaAcuseServidor, setMedianaAcuseServidor] = useState<number | null>(null);
+
+  // Persistencia local para operación offline de la PWA (solo en modo simulado)
   useEffect(() => {
+    if (CONECTADO) return;
     try {
       const payload: PersistedState = {
         currentUser,
@@ -267,15 +326,127 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
+  // ---------- Modo conectado: carga desde el servidor ----------
+  const recargarAlertas = useCallback(async () => {
+    const lista = await srv.cargarAlertas();
+    setAlertas(lista);
+    return lista;
+  }, []);
+
+  const recargar = useCallback(async () => {
+    if (!CONECTADO || !currentUser) return;
+    setCargando(true);
+    setErrorCarga(null);
+    try {
+      const esAdmin = currentUser.rol === 'ADMINISTRADOR';
+      const cat = await srv.cargarCatalogo(esAdmin);
+      setVersionesCatalogo(cat.versiones);
+      setTiposCatalogo(cat.tipos);
+      setReglasCanalizacion(cat.reglas);
+      const [corps] = await Promise.all([srv.cargarCorporaciones(), recargarAlertas()]);
+      setCorporaciones(corps);
+      if (esAdmin) {
+        const [unis, usuarios, reps] = await Promise.all([
+          srv.cargarUnidades(cat.tipos),
+          srv.cargarUsuarios(),
+          srv.cargarReportes(cat.tipos),
+        ]);
+        setUnidades(unis);
+        setUsers(usuarios);
+        setReportes(reps);
+        const bit = await srv.cargarBitacora(usuarios);
+        setBitacora(bit.entradas);
+        setBitacoraIntegra(bit.integra);
+        setMedianaAcuseServidor(await srv.cargarMedianaAcuse(30).catch(() => null));
+      } else {
+        const mia = await srv.cargarMiUnidad(cat.tipos);
+        setUnidades(mia ? [mia] : []);
+      }
+    } catch (e) {
+      setErrorCarga(srv.mensajeDeError(e));
+    } finally {
+      setCargando(false);
+    }
+  }, [currentUser, recargarAlertas]);
+
+  // Al iniciar sesión (o recargar la página con sesión guardada) se piden los datos
+  useEffect(() => {
+    if (CONECTADO && currentUser) void recargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
+
+  // Si el servidor responde 401, la sesión venció: se sale
+  useEffect(() => {
+    if (!CONECTADO) return;
+    consolaApi.onSesionVencida = () => {
+      try {
+        window.sessionStorage.removeItem(SESION_KEY);
+      } catch {
+        // nada
+      }
+      consolaApi.setToken(null);
+      setCurrentUser(null);
+    };
+    return () => {
+      consolaApi.onSesionVencida = null;
+    };
+  }, []);
+
+  const cargarDetalleAlerta = useCallback(async (alertaId: string) => {
+    if (!CONECTADO) return;
+    try {
+      const completa = await srv.cargarAlertaCompleta(alertaId);
+      if (!completa) return;
+      setAlertas((prev) =>
+        prev.some((a) => a.id === alertaId) ? prev.map((a) => (a.id === alertaId ? completa : a)) : [completa, ...prev]
+      );
+    } catch (e) {
+      setErrorCarga(srv.mensajeDeError(e));
+    }
+  }, []);
+
+  /** Ejecuta una acción en el servidor y vuelve a cargar; devuelve {ok, error} como las acciones simuladas. */
+  const enServidor = useCallback(
+    async (accion: () => Promise<unknown>, despues?: () => Promise<unknown>): Promise<Resultado> => {
+      try {
+        await accion();
+      } catch (e) {
+        return { ok: false, error: srv.mensajeDeError(e) };
+      }
+      try {
+        await (despues ? despues() : recargar());
+      } catch {
+        // la acción sí se guardó; solo falló la recarga
+      }
+      return { ok: true };
+    },
+    [recargar]
+  );
+
   // Conexión WebSocket (o simulada) al iniciar sesión
+  const refrescoWs = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!currentUser) return;
     const disconnect = consolaApi.connectWebSocket(
-      () => {},
+      (evt) => {
+        if (!CONECTADO || !evt.tipo.startsWith('alerta.')) return;
+        // Varias tramas seguidas (estado + ubicación...) se juntan en una sola recarga
+        if (refrescoWs.current) clearTimeout(refrescoWs.current);
+        const idNueva = evt.tipo === 'alerta.nueva' ? String(evt.datos?.alertaId ?? evt.datos?.id ?? '') : '';
+        refrescoWs.current = setTimeout(() => {
+          void recargarAlertas().then((lista) => {
+            const nueva = idNueva ? lista.find((a) => a.id === idNueva) : undefined;
+            if (nueva && nueva.prioridad_catalogo === 1) setPriorityBannerAlerta(nueva);
+          });
+        }, 800);
+      },
       (status) => setWsConnected(status && navigator.onLine)
     );
-    return disconnect;
-  }, [currentUser]);
+    return () => {
+      if (refrescoWs.current) clearTimeout(refrescoWs.current);
+      disconnect();
+    };
+  }, [currentUser, recargarAlertas]);
 
   // Temporizador en vivo: actualiza cronómetro de escalamiento en alertas sin acuse cada segundo
   useEffect(() => {
@@ -289,6 +460,14 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (idxPendiente === -1) return a;
 
           const currentSec = a.escalamiento_cadena[idxPendiente].segundos_restantes ?? 0;
+          // En modo conectado el escalamiento lo hace el servidor: aquí solo se muestra la cuenta regresiva
+          if (CONECTADO) {
+            if (currentSec <= 0) return a;
+            const chain = a.escalamiento_cadena.map((n, i) =>
+              i === idxPendiente ? { ...n, segundos_restantes: currentSec - 1 } : n
+            );
+            return { ...a, escalamiento_cadena: chain };
+          }
           if (currentSec > 1) {
             const nextChain = a.escalamiento_cadena.map((n, i) =>
               i === idxPendiente ? { ...n, segundos_restantes: currentSec - 1 } : n
@@ -327,8 +506,9 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => clearInterval(timer);
   }, []);
 
-  // Simulación GNSS cada 10 segundos en alertas activas (P6)
+  // Simulación GNSS cada 10 segundos en alertas activas (P6). En modo conectado llegan por WebSocket.
   useEffect(() => {
+    if (CONECTADO) return;
     const gnssTimer = setInterval(() => {
       setAlertas((prev) =>
         prev.map((a) => {
@@ -372,6 +552,8 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       detalle: Record<string, unknown>,
       actorOverride?: { nombre: string; rol: string }
     ) => {
+      // En modo conectado el servidor escribe su propia bitácora
+      if (CONECTADO) return;
       setBitacora((prev) => {
         const ultimo = prev[prev.length - 1];
         const id = ultimo ? ultimo.id + 1 : 1;
@@ -402,12 +584,42 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [currentUser]
   );
 
+  const loginServidor = useCallback(async (id: string, password: string): Promise<LoginResult> => {
+    try {
+      const sesion = await srv.iniciarSesion(id, password);
+      const rol = sesion.usuario.rol;
+      if (rol !== 'OPERADOR' && rol !== 'ADMINISTRADOR') {
+        consolaApi.setToken(sesion.token);
+        await srv.cerrarSesion();
+        consolaApi.setToken(null);
+        const nombrePerfil = rol === 'INTEGRANTE' ? 'Integrante' : 'Coordinador';
+        return {
+          ok: false,
+          error: `Tu perfil es «${nombrePerfil}». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.`,
+        };
+      }
+      consolaApi.setToken(sesion.token);
+      const mia = rol === 'OPERADOR' ? await srv.cargarMiUnidad([]) : null;
+      const usuario = srv.usuarioDeSesion(sesion.usuario, mia?.id);
+      try {
+        window.sessionStorage.setItem(SESION_KEY, JSON.stringify({ token: sesion.token, usuario }));
+      } catch {
+        // sin almacenamiento: la sesión dura lo que la pestaña
+      }
+      setCurrentUser(usuario);
+      return { ok: true, user: usuario };
+    } catch (e) {
+      return { ok: false, error: srv.mensajeDeError(e) };
+    }
+  }, []);
+
   const login = useCallback(
-    (identificador: string, password: string): LoginResult => {
+    (identificador: string, password: string): LoginResult | Promise<LoginResult> => {
       const cleanId = identificador.trim();
       if (!cleanId || !password.trim()) {
         return { ok: false, error: 'Ingresa tu número de empleado o teléfono y tu contraseña.' };
       }
+      if (CONECTADO) return loginServidor(cleanId, password);
 
       const found = users.find(
         (u) =>
@@ -508,11 +720,22 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       return { ok: true, user: found };
     },
-    [users, registrarBitacora]
+    [users, registrarBitacora, loginServidor]
   );
 
   const logout = useCallback(() => {
-    if (currentUser) {
+    if (CONECTADO) {
+      void srv.cerrarSesion();
+      try {
+        window.sessionStorage.removeItem(SESION_KEY);
+      } catch {
+        // nada
+      }
+      setAlertas([]);
+      setUsers([]);
+      setReportes([]);
+      setBitacora([]);
+    } else if (currentUser) {
       registrarBitacora('CIERRE_SESION', 'sesion', currentUser.identificador_institucional, {
         rol: currentUser.rol,
       });
@@ -524,15 +747,25 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const updateUnitStatus = useCallback(
     (unitId: string, estado: UnidadEstado) => {
+      if (CONECTADO) {
+        // El servidor solo deja que el operador cambie el estado de SU unidad (abrir o cerrar turno)
+        if (currentUser?.rol === 'OPERADOR' && currentUser.unidad_id === unitId) {
+          void enServidor(() => srv.cambiarEstadoMiUnidad(estado));
+        } else {
+          console.warn('En modo conectado solo el operador de la unidad cambia su estado.');
+        }
+        return;
+      }
       setUnidades((prev) =>
         prev.map((u) => (u.id === unitId ? { ...u, estado, ultima_ubicacion_texto: 'ahora' } : u))
       );
       registrarBitacora('CAMBIO_ESTADO_UNIDAD', 'unidad_atencion', unitId, { estado });
     },
-    [registrarBitacora]
+    [registrarBitacora, currentUser, enServidor]
   );
 
   const simulateIncomingP1Alert = useCallback(() => {
+    if (CONECTADO) return; // en modo conectado las alertas llegan del servidor
     const num = 4818 + alertas.length;
     const nueva: Alerta = {
       id: `alr-00${num}`,
@@ -593,7 +826,8 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [alertas.length, registrarBitacora]);
 
   const acusarReciboAlerta = useCallback(
-    (alertaId: string) => {
+    (alertaId: string): Res => {
+      if (CONECTADO) return enServidor(() => srv.acusar(alertaId), () => cargarDetalleAlerta(alertaId).then(recargar));
       const target = alertas.find((a) => a.id === alertaId);
       if (!target) return { ok: false, error: 'Alerta no encontrada.' };
       // Validación W-03: "Solo unidad asignada"
@@ -665,11 +899,31 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [alertas, currentUser, registrarBitacora]
+    [alertas, currentUser, registrarBitacora, enServidor, cargarDetalleAlerta, recargar]
+  );
+
+  /** El servidor solo acepta un paso a la vez (ACUSADA → EN_ATENCION → ATENDIDA → CERRADA): se dan los intermedios. */
+  const avanzarEnServidor = useCallback(
+    (alertaId: string, destino: AlertaEstado, resultado?: string, observaciones?: string): Promise<Resultado> => {
+      const actual = alertas.find((a) => a.id === alertaId)?.estado;
+      const desde = actual ? ORDEN_ATENCION.indexOf(actual) : -1;
+      const hasta = ORDEN_ATENCION.indexOf(destino);
+      const pasos = desde >= 0 && hasta > desde ? ORDEN_ATENCION.slice(desde + 1, hasta + 1) : [destino];
+      return enServidor(
+        async () => {
+          for (const paso of pasos) {
+            await srv.cambiarEstadoAlerta(alertaId, paso, paso === 'CERRADA' ? resultado : undefined, paso === 'CERRADA' ? observaciones : undefined);
+          }
+        },
+        () => cargarDetalleAlerta(alertaId).then(recargar)
+      );
+    },
+    [alertas, enServidor, cargarDetalleAlerta, recargar]
   );
 
   const cambiarEstadoAlerta = useCallback(
-    (alertaId: string, nuevoEstado: AlertaEstado) => {
+    (alertaId: string, nuevoEstado: AlertaEstado): Res => {
+      if (CONECTADO) return avanzarEnServidor(alertaId, nuevoEstado);
       const target = alertas.find((a) => a.id === alertaId);
       if (!target) return { ok: false, error: 'Alerta no encontrada.' };
       if (!target.acusada_en) {
@@ -717,11 +971,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [alertas, currentUser, registrarBitacora]
+    [alertas, currentUser, registrarBitacora, avanzarEnServidor]
   );
 
   const cerrarAlerta = useCallback(
-    (alertaId: string, resultado: string, observaciones: string) => {
+    (alertaId: string, resultado: string, observaciones: string): Res => {
       const target = alertas.find((a) => a.id === alertaId);
       if (!target) return { ok: false, error: 'Alerta no encontrada.' };
       if (!target.acusada_en) {
@@ -733,6 +987,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (observaciones.length > 1000) {
         return { ok: false, error: 'Las observaciones no pueden exceder 1000 caracteres.' };
       }
+      if (CONECTADO) return avanzarEnServidor(alertaId, 'CERRADA', resultado, observaciones.trim());
 
       const hora = formatHoraNow();
       setAlertas((prev) =>
@@ -772,7 +1027,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [alertas, currentUser, registrarBitacora]
+    [alertas, currentUser, registrarBitacora, avanzarEnServidor]
   );
 
   const moderarReporte = useCallback(
@@ -780,7 +1035,12 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       reporteId: string,
       decision: 'PUBLICAR' | 'RECHAZAR',
       opciones: { motivo?: string; ocultarDatos?: boolean; unirConFolio?: string }
-    ) => {
+    ): void | Promise<Resultado> => {
+      if (CONECTADO) {
+        return enServidor(() =>
+          srv.decidirReporte(reporteId, decision, opciones.motivo, Boolean(opciones.ocultarDatos))
+        );
+      }
       const target = reportes.find((r) => r.id === reporteId);
       if (!target) return;
 
@@ -830,11 +1090,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
         unido_a: opciones.unirConFolio ?? null,
       });
     },
-    [reportes, registrarBitacora]
+    [reportes, registrarBitacora, enServidor]
   );
 
   const consultarIdentidadProtegida = useCallback(
-    (reporteId: string, justificacion: string) => {
+    (reporteId: string, justificacion: string): Res => {
       const clean = justificacion.trim();
       if (clean.length < 20) {
         return {
@@ -844,6 +1104,29 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       const target = reportes.find((r) => r.id === reporteId);
       if (!target) return { ok: false, error: 'Reporte no encontrado.' };
+      if (CONECTADO) {
+        return (async (): Promise<Resultado> => {
+          try {
+            const id = await srv.consultarIdentidad(reporteId, clean);
+            setReportes((prev) =>
+              prev.map((r) =>
+                r.id === reporteId
+                  ? {
+                      ...r,
+                      identidad_revelada: true,
+                      autor_protegido: id
+                        ? { nombre: id.nombre, matricula: id.identificador, escuela: id.escuela, telefono: id.telefono }
+                        : r.autor_protegido,
+                    }
+                  : r
+              )
+            );
+            return { ok: true };
+          } catch (e) {
+            return { ok: false, error: srv.mensajeDeError(e) };
+          }
+        })();
+      }
 
       setReportes((prev) =>
         prev.map((r) => (r.id === reporteId ? { ...r, identidad_revelada: true } : r))
@@ -885,7 +1168,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [versionesCatalogo, tiposCatalogo, reglasCanalizacion]);
 
   const guardarTipoCatalogo = useCallback(
-    (tipo: TipoIncidenteVersion, esNuevo = false) => {
+    (tipo: TipoIncidenteVersion, esNuevo = false): Res => {
       const nombre = tipo.nombre.trim();
       if (nombre.length < 3 || nombre.length > 60) {
         return { ok: false, error: 'El nombre debe tener entre 3 y 60 caracteres.' };
@@ -898,6 +1181,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       if (duplicado) {
         return { ok: false, error: 'Ya existe un tipo con ese nombre en esta versión del catálogo.' };
+      }
+      if (CONECTADO) {
+        const version = versionesCatalogo.find((v) => v.id === tipo.version_catalogo_id);
+        if (!version) return { ok: false, error: 'No se encontró la versión del catálogo.' };
+        return enServidor(() => srv.guardarTipo(version.numero, { ...tipo, nombre }));
       }
 
       if (esNuevo) {
@@ -921,10 +1209,10 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       return { ok: true };
     },
-    [tiposCatalogo, registrarBitacora]
+    [tiposCatalogo, registrarBitacora, versionesCatalogo, enServidor]
   );
 
-  const publicarBorradorCatalogo = useCallback(() => {
+  const publicarBorradorCatalogo = useCallback((): Res => {
     const validacion = validarCatalogoA08();
     if (!validacion.valido) {
       return {
@@ -935,6 +1223,13 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const borrador = versionesCatalogo.find((v) => v.estado === 'BORRADOR');
     if (!borrador) return { ok: false, error: 'No hay borrador activo para publicar.' };
+    if (CONECTADO) {
+      // Se publica y se abre el siguiente borrador, igual que en el modo simulado
+      return enServidor(async () => {
+        await srv.publicarVersion(borrador.numero);
+        await srv.crearBorrador();
+      });
+    }
 
     const hoyTexto = new Date().toLocaleDateString('es-MX', {
       day: 'numeric',
@@ -971,10 +1266,10 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       nuevo_borrador: siguienteNum,
     });
     return { ok: true };
-  }, [validarCatalogoA08, versionesCatalogo, registrarBitacora]);
+  }, [validarCatalogoA08, versionesCatalogo, registrarBitacora, enServidor]);
 
   const guardarReglaCanalizacion = useCallback(
-    (regla: Omit<ReglaCanalizacion, 'id'>) => {
+    (regla: Omit<ReglaCanalizacion, 'id'>): Res => {
       if (regla.tiempo_max_acuse_seg < 30 || regla.tiempo_max_acuse_seg > 600) {
         return { ok: false, error: 'El tiempo máximo de acuse debe estar entre 30 y 600 segundos.' };
       }
@@ -992,6 +1287,14 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
         }
         destinosVistos.add(key);
+      }
+      if (CONECTADO) {
+        const version = versionesCatalogo.find((v) => v.id === regla.version_catalogo_id);
+        const codigo = tiposCatalogo.find(
+          (t) => t.version_catalogo_id === regla.version_catalogo_id && t.tipo_incidente_id === regla.tipo_incidente_id
+        )?.codigo;
+        if (!version || !codigo) return { ok: false, error: 'No se encontró el tipo en la versión del catálogo.' };
+        return enServidor(() => srv.guardarRegla(version.numero, codigo, regla));
       }
 
       setReglasCanalizacion((prev) => {
@@ -1013,7 +1316,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [registrarBitacora]
+    [registrarBitacora, versionesCatalogo, tiposCatalogo, enServidor]
   );
 
   const registrarUnidad = useCallback(
@@ -1022,7 +1325,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       nombre: string;
       operadores_nombres: string[];
       tipos_incidente_ids: number[];
-    }) => {
+    }): Res => {
       const clave = data.nombre.trim();
       if (!clave) return { ok: false, error: 'El nombre o clave de la unidad es obligatorio.' };
       const duplicada = unidades.some(
@@ -1033,6 +1336,37 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       if (data.tipos_incidente_ids.length === 0) {
         return { ok: false, error: 'Selecciona al menos un tipo de incidente que atiende.' };
+      }
+      if (CONECTADO) {
+        const codigos = Array.from(
+          new Set(
+            data.tipos_incidente_ids
+              .map((id) => tiposCatalogo.find((t) => t.tipo_incidente_id === id)?.codigo)
+              .filter((c): c is string => Boolean(c))
+          )
+        );
+        // Los operadores se escriben por nombre o número de empleado: se buscan entre las cuentas OPERADOR
+        const operadores = users.filter((u) => u.rol === 'OPERADOR');
+        const ids: string[] = [];
+        const faltan: string[] = [];
+        for (const nombre of data.operadores_nombres) {
+          const n = nombre.toLowerCase();
+          const u = operadores.find(
+            (o) => o.nombre.toLowerCase() === n || o.identificador_institucional.toLowerCase() === n
+          );
+          if (u) ids.push(u.id);
+          else faltan.push(nombre);
+        }
+        if (faltan.length) {
+          return {
+            ok: false,
+            error: `No hay cuentas con perfil OPERADOR con ese nombre o número: ${faltan.join(', ')}. Asígnales el perfil en Usuarios primero.`,
+          };
+        }
+        return enServidor(async () => {
+          const id = await srv.crearUnidad(data.corporacion_id, clave, codigos);
+          if (id && ids.length) await srv.asignarOperadores(id, ids);
+        });
       }
 
       const categorias = new Set<string>();
@@ -1065,11 +1399,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [unidades, tiposCatalogo, registrarBitacora]
+    [unidades, tiposCatalogo, registrarBitacora, users, enServidor]
   );
 
   const registrarCorporacion = useCallback(
-    (data: { nombre: string; tipo: Corporacion['tipo']; canal_codigo: string }) => {
+    (data: { nombre: string; tipo: Corporacion['tipo']; canal_codigo: string }): Res => {
       const nombre = data.nombre.trim();
       const canal = data.canal_codigo.trim().toUpperCase();
       if (!nombre || !canal) {
@@ -1078,6 +1412,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (corporaciones.some((c) => c.nombre.toLowerCase() === nombre.toLowerCase() || c.canal_codigo === canal)) {
         return { ok: false, error: 'Ya existe una corporación con ese nombre o código de canal.' };
       }
+      if (CONECTADO) return enServidor(() => srv.crearCorporacion(nombre, data.tipo, canal));
       const nueva: Corporacion = {
         id: Math.max(...corporaciones.map((c) => c.id)) + 1,
         nombre,
@@ -1092,11 +1427,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [corporaciones, registrarBitacora]
+    [corporaciones, registrarBitacora, enServidor]
   );
 
   const asignarPerfilUsuario = useCallback(
-    (userId: string, rol: UsuarioRol, unidadId: string | undefined, motivo: string) => {
+    (userId: string, rol: UsuarioRol, unidadId: string | undefined, motivo: string): Res => {
       const cleanMotivo = motivo.trim();
       if (cleanMotivo.length < 10) {
         return { ok: false, error: 'El motivo del cambio es obligatorio y debe tener al menos 10 caracteres.' };
@@ -1106,6 +1441,9 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       const target = users.find((u) => u.id === userId);
       if (!target) return { ok: false, error: 'Usuario no encontrado.' };
+      if (CONECTADO) {
+        return enServidor(() => srv.cambiarPerfil(userId, rol, rol === 'OPERADOR' ? unidadId : undefined, cleanMotivo));
+      }
 
       setUsers((prev) =>
         prev.map((u) =>
@@ -1121,17 +1459,18 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return { ok: true };
     },
-    [users, registrarBitacora]
+    [users, registrarBitacora, enServidor]
   );
 
   const cambiarEstadoUsuario = useCallback(
-    (userId: string, nuevoEstado: UsuarioEstado, motivo: string) => {
+    (userId: string, nuevoEstado: UsuarioEstado, motivo: string): Res => {
       const cleanMotivo = motivo.trim();
       if (cleanMotivo.length < 10) {
         return { ok: false, error: 'Escribe un motivo de al menos 10 caracteres para registrar en bitácora.' };
       }
       const target = users.find((u) => u.id === userId);
       if (!target) return { ok: false, error: 'Usuario no encontrado.' };
+      if (CONECTADO) return enServidor(() => srv.cambiarEstadoCuenta(userId, nuevoEstado, cleanMotivo));
 
       setUsers((prev) =>
         prev.map((u) =>
@@ -1152,7 +1491,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       return { ok: true };
     },
-    [users, registrarBitacora]
+    [users, registrarBitacora, enServidor]
   );
 
   const actualizarUmbralIA1 = useCallback(
@@ -1217,6 +1556,11 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [reentrenamientoInfo.ejemplos, registrarBitacora]);
 
+  const estadisticas = useMemo(
+    () => (CONECTADO ? srv.estadisticasDe(alertas) : INITIAL_ESTADISTICAS),
+    [alertas]
+  );
+
   const value: SenderoContextValue = {
     currentUser,
     currentUnit,
@@ -1238,6 +1582,14 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     retroalimentacionIA,
     bitacora,
     reentrenamientoInfo,
+    estadisticas,
+    modoConectado: CONECTADO,
+    cargando,
+    errorCarga,
+    bitacoraIntegra,
+    medianaAcuseServidor,
+    recargar,
+    cargarDetalleAlerta,
     login,
     logout,
     registrarBitacora,

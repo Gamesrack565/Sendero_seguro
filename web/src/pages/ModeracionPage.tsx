@@ -66,28 +66,36 @@ export const ModeracionPage: React.FC = () => {
     setTimeout(() => setToast(null), 4500);
   };
 
-  const handlePublicar = () => {
+  const handlePublicar = async () => {
     if (!selectedReporte) return;
     const tienePii = selectedReporte.analisis_ia.prob_datos_personales >= 0.5;
-    moderarReporte(selectedReporte.id, 'PUBLICAR', {
+    const r = await moderarReporte(selectedReporte.id, 'PUBLICAR', {
       ocultarDatos: tienePii,
       unirConFolio: selectedReporte.analisis_ia.duplicado_de_folio,
     });
+    if (r && !r.ok) {
+      notify(r.error ?? 'No se pudo publicar el reporte.');
+      return;
+    }
     notify(
       `Reporte ${selectedReporte.folio} publicado en el feed comunitario${tienePii ? ' (ocultando datos personales)' : ''} y guardado en retroalimentacion_ia.`
     );
   };
 
-  const handleRechazar = () => {
+  const handleRechazar = async () => {
     if (!selectedReporte) return;
-    moderarReporte(selectedReporte.id, 'RECHAZAR', { motivo: motivoRechazo });
+    const r = await moderarReporte(selectedReporte.id, 'RECHAZAR', { motivo: motivoRechazo });
+    if (r && !r.ok) {
+      notify(r.error ?? 'No se pudo rechazar el reporte.');
+      return;
+    }
     notify(`Reporte ${selectedReporte.folio} rechazado con motivo «${motivoRechazo}».`);
   };
 
-  const handleConsultarIdentidad = (e: React.FormEvent) => {
+  const handleConsultarIdentidad = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReporte) return;
-    const res = consultarIdentidadProtegida(selectedReporte.id, justificacionCu31);
+    const res = await consultarIdentidadProtegida(selectedReporte.id, justificacionCu31);
     if (!res.ok) {
       setCu31Error(res.error ?? 'Error de validación.');
       return;
