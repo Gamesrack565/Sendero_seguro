@@ -61,6 +61,35 @@ npm run build
 npm run preview
 ```
 
-## Integración con Backend Kotlin (Ktor)
+## Integración con el servidor (Módulo 4, Ktor en Azure)
 
-Configura `.env` tomando como base `.env.example` con `VITE_USE_MOCK=false`, `VITE_API_BASE_URL` y `VITE_WS_URL` para conectar `src/services/apiClient.ts` al servidor Ktor (REST + WebSocket).
+La consola tiene dos modos. El diseño y las pantallas son los mismos en ambos; solo cambia de dónde salen los datos.
+
+| Comando | Datos |
+|---|---|
+| `npm run dev` | Simulados (`mockData`), como siempre. Es el modo por defecto. |
+| `npm run dev:azure` | Servidor de Azure. |
+| `npm run dev:servidor` | Servidor en tu compu (`.\gradlew.bat :server:run`). |
+
+En desarrollo las llamadas pasan por el proxy de Vite (`/api` hacia el servidor), así que funciona en cualquier puerto sin CORS. Publicada (Netlify), la web llama directo a Azure y el servidor debe tener su dominio en `CORS_ORIGENES`.
+
+### Qué se hizo
+
+- **Servidor:** CORS para la consola (`plataforma/Cors.kt`, `cors.origenes` o variable `CORS_ORIGENES`). Desplegado en Azure.
+- **Web:** `src/services/servidor.ts` (llamadas y conversión de datos), `apiClient.ts` (errores, WebSocket con reconexión y `pong`), `SenderoContext.tsx` (modo conectado), proxy en `vite.config.ts`, `.env.servidor-azure`, `.env.servidor-local` y `netlify.toml`.
+- **Conectado al servidor:** login y logout, alertas en vivo por WebSocket, detalle con línea de tiempo, acuse, cambio de estado y cierre, moderación (publicar, rechazar, consultar identidad), corporaciones y unidades, usuarios (perfil, suspender, desbloquear), bitácora (la integridad la verifica el servidor), catálogo, canalización y tablero.
+- **Datos de ejemplo:** las cuentas, unidades, alertas y reportes de la simulación se cargaron en la base de Azure (scripts `datos-demo.sql` y `limpiar-datos-demo.sql`, fuera del repo). Cuentas y contraseña: las de la tabla de arriba.
+
+### Qué se subió
+
+- Rama `modulo3-backend`: el CORS del servidor.
+- Rama `web-conectada` (sale de `aplicacion-web`): la consola conectada, este README y `netlify.toml`.
+
+### Qué falta
+
+- **Sigue simulado** porque el servidor aún no lo tiene: Modelos IA (W-10), prioridad IA-4 de la cola y análisis IA-3 de los reportes. Los reportes que no vienen de la simulación muestran IA-3 en 0.
+- **Exportar CSV/PDF** se genera en el navegador; el servidor ya tiene `GET /estadisticas/exportar?formato=csv|pdf`, falta conectarlo.
+- **Sin conexión:** en modo conectado la interfaz abre desde caché, pero las acciones (acusar, cerrar, moderar) necesitan internet; no se guardan para mandarlas después.
+- **Retirar un reporte publicado:** el servidor lo permite (`RETIRAR`), la web no tiene botón.
+- **Contraseña `Password123`:** visible en el login. Cambiarla antes de usar datos reales.
+- El administrador no puede cambiar el estado de una unidad (el servidor solo deja al operador de esa unidad). Catálogo y canalización solo se editan si existe una versión BORRADOR.
