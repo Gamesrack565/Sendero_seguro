@@ -63,6 +63,8 @@ import com.senderoseguro.server.pasarela.rutasSmsGate
 import com.senderoseguro.server.plataforma.BaseDatos
 import com.senderoseguro.server.plataforma.EmisorTokens
 import com.senderoseguro.server.plataforma.LARGO_MINIMO_LLAVE
+import com.senderoseguro.server.plataforma.configurarCors
+import com.senderoseguro.server.plataforma.origenesPermitidos
 import com.senderoseguro.server.plataforma.configurarErrores
 import com.senderoseguro.server.plataforma.configurarLogs
 import com.senderoseguro.server.plataforma.configurarSeguridad
@@ -195,6 +197,7 @@ fun Application.module() {
 
     configurarSerializacion()
     configurarLogs()
+    configurarCors(origenesPermitidos(config))
     configurarErrores()
     configurarSeguridad(sesiones = cuentas)
     configurarWebSockets()
