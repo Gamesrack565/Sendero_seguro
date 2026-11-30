@@ -7,6 +7,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const destino = env.PROXY_SERVIDOR || 'http://localhost:8080';
+  // El proxy quita el encabezado Origin: así el servidor no aplica CORS aunque Vite abra en otro puerto (5174...).
+  const sinOrigen = (proxy: { on: (evento: string, fn: (req: { removeHeader: (h: string) => void }) => void) => void }) => {
+    proxy.on('proxyReq', (req) => req.removeHeader('origin'));
+    proxy.on('proxyReqWs', (req) => req.removeHeader('origin'));
+  };
   return {
     plugins: [
       react(),
@@ -122,12 +127,12 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       host: true,
       proxy: {
-        '/api': { target: destino, changeOrigin: true, ws: true, secure: true },
+        '/api': { target: destino, changeOrigin: true, ws: true, secure: true, configure: sinOrigen },
       },
     },
     preview: {
       proxy: {
-        '/api': { target: destino, changeOrigin: true, ws: true, secure: true },
+        '/api': { target: destino, changeOrigin: true, ws: true, secure: true, configure: sinOrigen },
       },
     },
   };
