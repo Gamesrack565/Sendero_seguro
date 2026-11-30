@@ -73,6 +73,25 @@ La consola tiene dos modos. El diseño y las pantallas son los mismos en ambos; 
 
 En desarrollo las llamadas pasan por el proxy de Vite (`/api` hacia el servidor), así que funciona en cualquier puerto sin CORS. Publicada (Netlify), la web llama directo a Azure y el servidor debe tener su dominio en `CORS_ORIGENES`.
 
+### Versión publicada
+
+**https://sendero-seguro.netlify.app** — consola conectada al servidor de Azure (cuentas de prueba arriba, contraseña `Password123`).
+
+Se publicó a mano con Netlify Drop (el repo es de otra cuenta y Netlify no lo ve), así que **no se actualiza sola con cada push**. Para volver a publicarla, desde `web` en PowerShell:
+
+```
+$env:VITE_USE_MOCK = "false"
+$env:VITE_API_BASE_URL = "https://sendero-seguro-bse3efh5ddexczcx.mexicocentral-01.azurewebsites.net/api/v1"
+$env:VITE_WS_URL = "wss://sendero-seguro-bse3efh5ddexczcx.mexicocentral-01.azurewebsites.net/api/v1/ws/consola"
+npm.cmd run build
+Set-Content dist\_redirects "/*  /index.html  200"
+Remove-Item Env:VITE_USE_MOCK, Env:VITE_API_BASE_URL, Env:VITE_WS_URL
+```
+
+y arrastra la carpeta `dist` en Netlify → proyecto `sendero-seguro` → Deploys. Si el dueño del repo conecta Netlify con GitHub (rama `web-conectada`, carpeta base `web`), `netlify.toml` ya trae la configuración y se publica sola.
+
+En Azure, `CORS_ORIGENES` = `https://sendero-seguro.netlify.app,http://localhost:5173,http://localhost:4173,https://gamesrack565.github.io`. Si la web cambia de dominio, hay que agregarlo ahí (la variable reemplaza la lista completa).
+
 ### Qué se hizo
 
 - **Servidor:** CORS para la consola (`plataforma/Cors.kt`, `cors.origenes` o variable `CORS_ORIGENES`). Desplegado en Azure.
@@ -84,6 +103,7 @@ En desarrollo las llamadas pasan por el proxy de Vite (`/api` hacia el servidor)
 
 - Rama `modulo3-backend`: el CORS del servidor.
 - Rama `web-conectada` (sale de `aplicacion-web`): la consola conectada, este README y `netlify.toml`.
+- Netlify: https://sendero-seguro.netlify.app (publicada a mano).
 
 ### Qué falta
 
@@ -91,5 +111,5 @@ En desarrollo las llamadas pasan por el proxy de Vite (`/api` hacia el servidor)
 - **Exportar CSV/PDF** se genera en el navegador; el servidor ya tiene `GET /estadisticas/exportar?formato=csv|pdf`, falta conectarlo.
 - **Sin conexión:** en modo conectado la interfaz abre desde caché, pero las acciones (acusar, cerrar, moderar) necesitan internet; no se guardan para mandarlas después.
 - **Retirar un reporte publicado:** el servidor lo permite (`RETIRAR`), la web no tiene botón.
-- **Contraseña `Password123`:** visible en el login. Cambiarla antes de usar datos reales.
+- **Contraseña `Password123`:** visible en el login de la versión publicada; cualquiera con el link puede entrar como administrador. Cambiarla antes de usar datos reales.
 - El administrador no puede cambiar el estado de una unidad (el servidor solo deja al operador de esa unidad). Catálogo y canalización solo se editan si existe una versión BORRADOR.
