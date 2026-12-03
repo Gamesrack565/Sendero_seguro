@@ -15,12 +15,27 @@ import io.ktor.server.plugins.cors.routing.CORS
  * Los orígenes vienen de `cors.origenes` (CORS_ORIGENES): "esquema://host[:puerto]" separados por comas,
  * sin la ruta (GitHub Pages es https://usuario.github.io aunque la página viva en /repositorio/).
  */
-fun origenesPermitidos(config: ApplicationConfig): Set<String> =
-    config.propertyOrNull("cors.origenes")?.getString().orEmpty()
+fun origenesPermitidos(config: ApplicationConfig): Set<String> {
+    val lista = config.propertyOrNull("cors.origenes")?.getString().orEmpty()
         .split(',')
         .map { it.trim().trimEnd('/').lowercase() }
         .filter { it.isNotEmpty() }
         .toSet()
+    if (lista.isEmpty()) return lista
+    // La consola que entrega este mismo servidor en «/» también manda Origin (scripts type=module, fetch). Detrás
+    // del proxy de Azure el servidor no se reconoce como «mismo origen», así que su dirección pública
+    // (la de avisos.urlEnlace) se permite siempre.
+    val propio = config.propertyOrNull("avisos.urlEnlace")?.getString()?.let(::origenDe)
+    return if (propio != null) lista + propio else lista
+}
+
+/** «https://host[:puerto]» de una URL, en minúsculas; nulo si no es http o https. */
+internal fun origenDe(url: String): String? {
+    val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+    val esquema = u.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
+    val host = u.host?.lowercase() ?: return null
+    return if (u.port == -1) "$esquema://$host" else "$esquema://$host:${u.port}"
+}
 
 fun Application.configurarCors(origenes: Set<String>) {
     if (origenes.isEmpty()) return

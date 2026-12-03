@@ -39,6 +39,17 @@ class CorsTest {
     }
 
     @Test
+    fun `la direccion publica del propio servidor siempre se permite`() {
+        val origenes = origenesPermitidos(MapApplicationConfig(
+            "cors.origenes" to "https://gamesrack565.github.io",
+            "avisos.urlEnlace" to "https://Sendero-Seguro.azurewebsites.net/api/v1/enlace",
+        ))
+        assertEquals(setOf("https://gamesrack565.github.io", "https://sendero-seguro.azurewebsites.net"), origenes)
+        // Sin lista no hay CORS: no se agrega nada.
+        assertEquals(emptySet(), origenesPermitidos(MapApplicationConfig("avisos.urlEnlace" to "http://localhost:8080/api/v1/enlace")))
+    }
+
+    @Test
     fun `la consola web permitida recibe el encabezado de CORS`() = testApplication {
         montar()
         val r = client.get("/api/v1/salud") { header(HttpHeaders.Origin, consola) }
