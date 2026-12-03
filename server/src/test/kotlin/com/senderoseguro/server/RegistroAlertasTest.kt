@@ -1,5 +1,6 @@
 package com.senderoseguro.server
 
+import com.senderoseguro.server.alertas.DescripcionAlerta
 import com.senderoseguro.server.alertas.RegistroAlertas
 import com.senderoseguro.server.alertas.UbicacionesAlerta
 import com.senderoseguro.server.alertas.rutasRegistroAlertas
@@ -17,6 +18,7 @@ import com.senderoseguro.server.plataforma.configurarSeguridad
 import com.senderoseguro.server.plataforma.configurarSerializacion
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -62,7 +64,7 @@ class RegistroAlertasTest : PruebaConBaseDatos() {
             configurarSerializacion()
             configurarErrores()
             configurarSeguridad()
-            routing { route("/api/v1") { rutasRegistroAlertas(RegistroAlertas(dataSource, dispersion), UbicacionesAlerta(dataSource)) } }
+            routing { route("/api/v1") { rutasRegistroAlertas(RegistroAlertas(dataSource, dispersion), UbicacionesAlerta(dataSource), DescripcionAlerta(dataSource)) } }
         }
     }
 
@@ -139,7 +141,77 @@ class RegistroAlertasTest : PruebaConBaseDatos() {
         montar()
         val id = UUID.randomUUID()
         assertEquals(HttpStatusCode.Created, client.enviar(cuerpo(id, activadaEn = Instant.now().plusSeconds(3600))).status)
-        assertEquals(0, numero("SELECT count(*) FROM alerta WHERE id = ? AND activada_en > now()", id))
+        // La hora del servidor (JVM) y la de Postgres pueden diferir unos milisegundos: se compara con margen.
+        assertEquals(0, numero("SELECT count(*) FROM alerta WHERE id = ? AND activada_en > now() + interval '5 seconds'", id))
+    }
+
+    private suspend fun HttpClient.describir(id: Any, cuerpo: String, token: String? = tokenAna): HttpResponse =
+        patch("/api/v1/alertas/$id") {
+            token?.let { header("Authorization", "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody(cuerpo)
+        }
+
+    @Test
+    fun `A-06 agrega a la alerta generica el tipo, el relato, el desglose y la retroalimentacion de IA-1`() = testApplication {
+        montar()
+        val id = UUID.randomUUID()
+        assertEquals(HttpStatusCode.Created, client.enviar(cuerpo(id)).status)
+        val asalto = tipo("ASALTO_ROBO")
+        val sospechosa = tipo("PERSONA_SOSPECHOSA")
+        val r = client.describir(
+            id,
+            """{"tipoIncidenteId":$asalto,"descripcion":"  Me quitaron el celular en la salida  ",
+               "descripcionDetalle":{"que":"Robo de celular","donde":"Salida de ESCOM","quien":"Dos hombres","cuando":"Ahora"},
+               "sugerencia":{"tipoIncidenteId":$sospechosa,"confianza":0.82,"aceptada":false,"latenciaMs":40}}""",
+        )
+        assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
+        val json = Json.parseToJsonElement(r.bodyAsText()).jsonObject
+        assertEquals(asalto, json.getValue("tipoIncidenteId").jsonPrimitive.content.toInt())
+        assertEquals(asalto, numero("SELECT tipo_incidente_id FROM alerta WHERE id = ?", id))
+        assertEquals("Me quitaron el celular en la salida", texto("SELECT descripcion FROM alerta WHERE id = ?", id))
+        assertEquals("Salida de ESCOM", texto("SELECT descripcion_detalle->>'donde' FROM alerta WHERE id = ?", id))
+        assertEquals(sospechosa, numero("SELECT tipo_sugerido_id FROM alerta WHERE id = ?", id))
+        assertEquals("0.82", texto("SELECT confianza_sugerencia::text FROM alerta WHERE id = ?", id))
+        // La persona corrigió la sugerencia: queda como no aceptada, con su decisión, lista para reentrenar IA-1.
+        assertEquals(1, numero(
+            """SELECT count(*) FROM retroalimentacion_ia r JOIN modelo_ia m ON m.id = r.modelo_id
+               WHERE r.alerta_id = ? AND m.codigo = 'IA-1' AND r.sugerencia_tipo_id = ? AND r.decision_tipo_id = ?
+                 AND NOT r.aceptada AND r.apta_entrenamiento AND r.latencia_ms = 40""",
+            id, sospechosa, asalto,
+        ))
+    }
+
+    @Test
+    fun `A-06 solo con el relato conserva el tipo y aceptar la sugerencia la marca como aceptada`() = testApplication {
+        montar()
+        val id = UUID.randomUUID()
+        assertEquals(HttpStatusCode.Created, client.enviar(cuerpo(id)).status)
+        val generica = tipo("GENERICA")
+        assertEquals(HttpStatusCode.OK, client.describir(id, """{"descripcion":"Alguien me sigue"}""").status)
+        assertEquals(generica, numero("SELECT tipo_incidente_id FROM alerta WHERE id = ?", id))
+        assertEquals("Alguien me sigue", texto("SELECT descripcion FROM alerta WHERE id = ?", id))
+        val sospechosa = tipo("PERSONA_SOSPECHOSA")
+        assertEquals(HttpStatusCode.OK, client.describir(
+            id, """{"tipoIncidenteId":$sospechosa,"sugerencia":{"tipoIncidenteId":$sospechosa,"confianza":0.91,"aceptada":true}}""",
+        ).status)
+        assertEquals("Alguien me sigue", texto("SELECT descripcion FROM alerta WHERE id = ?", id))
+        assertEquals(1, numero("SELECT count(*) FROM retroalimentacion_ia WHERE alerta_id = ? AND aceptada", id))
+    }
+
+    @Test
+    fun `A-06 rechaza otro dueno, alertas terminadas, tipos que no son de alerta y relatos largos`() = testApplication {
+        montar()
+        val id = UUID.randomUUID()
+        assertEquals(HttpStatusCode.Created, client.enviar(cuerpo(id)).status)
+        assertEquals(HttpStatusCode.Unauthorized, client.describir(id, """{"descripcion":"x"}""", token = null).status)
+        assertEquals(HttpStatusCode.NotFound, client.describir(id, """{"descripcion":"x"}""", token = tokenBeto).status)
+        assertEquals(HttpStatusCode.NotFound, client.describir(UUID.randomUUID(), """{"descripcion":"x"}""").status)
+        assertEquals(HttpStatusCode.BadRequest, client.describir(id, "{}").status)
+        assertEquals(HttpStatusCode.BadRequest, client.describir(id, """{"tipoIncidenteId":999}""").status)
+        assertEquals(HttpStatusCode.BadRequest, client.describir(id, """{"descripcion":"${"a".repeat(501)}"}""").status)
+        sql("UPDATE alerta SET estado = 'CANCELADA', cancelada_en = now() WHERE id = ?", id)
+        assertEquals(HttpStatusCode.Conflict, client.describir(id, """{"descripcion":"x"}""").status)
     }
 
     @Test

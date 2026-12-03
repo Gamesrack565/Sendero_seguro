@@ -10,6 +10,7 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
  * 200 en un reenvío, con el folio. La dispersión corre después sin que la app espere. También
  * `POST /alertas/{id}/ubicaciones` y `POST /malla/relevos`.
  */
-fun Route.rutasRegistroAlertas(registro: RegistroAlertas, ubicaciones: UbicacionesAlerta) {
+fun Route.rutasRegistroAlertas(registro: RegistroAlertas, ubicaciones: UbicacionesAlerta, descripcion: DescripcionAlerta) {
     authenticate(AUTH_JWT) {
         post("/alertas") {
             val u = call.usuarioActual()
@@ -38,6 +39,15 @@ fun Route.rutasRegistroAlertas(registro: RegistroAlertas, ubicaciones: Ubicacion
             val lote = runCatching { call.receive<LoteUbicaciones>() }
                 .getOrElse { throw ApiException(HttpStatusCode.BadRequest, "VALIDACION", "Cuerpo inválido: falta lecturas") }
             val r = withContext(Dispatchers.IO) { ubicaciones.agregar(u.usuarioId, call.parameters["id"].orEmpty(), lote) }
+            call.respond(r)
+        }
+
+        // A-06: relato y tipo que se agregan después del envío. Solo quien la envió y mientras sigue activa.
+        patch("/alertas/{id}") {
+            val u = call.usuarioActual()
+            val cuerpo = runCatching { call.receive<DescripcionNueva>() }
+                .getOrElse { throw ApiException(HttpStatusCode.BadRequest, "VALIDACION", "Cuerpo inválido") }
+            val r = withContext(Dispatchers.IO) { descripcion.actualizar(u.usuarioId, call.parameters["id"].orEmpty(), cuerpo) }
             call.respond(r)
         }
 

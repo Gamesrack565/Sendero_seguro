@@ -2,6 +2,7 @@ package com.senderoseguro.server
 
 import com.senderoseguro.server.administracion.AdministracionServicio
 import com.senderoseguro.server.administracion.rutasAdministracion
+import com.senderoseguro.server.alertas.DescripcionAlerta
 import com.senderoseguro.server.alertas.RegistroAlertas
 import com.senderoseguro.server.catalogo.CatalogoServicio
 import com.senderoseguro.server.comunidad.AutorProtegido
@@ -145,6 +146,7 @@ fun Application.module() {
     // P4: registro de alertas. El mismo registro atiende POST /alertas, las ALERTA de /sync/lote y los SMS de la pasarela.
     val registroAlertas = RegistroAlertas(baseDatos.dataSource, dispersion)
     val ubicacionesAlerta = UbicacionesAlerta(baseDatos.dataSource)
+    val descripcionAlerta = DescripcionAlerta(baseDatos.dataSource)
     val recepcionSms = RecepcionSms(baseDatos.dataSource, dispersion, registroAlertas.registroSms)
     // Manejadores de /sync/lote: cada módulo registra el de su tipo. Un tipo sin manejador saldría RECHAZADO temporal.
     val manejadoresSync = mutableMapOf<TipoSync, ManejadorSync>()
@@ -212,7 +214,7 @@ fun Application.module() {
             rutasComunidad(comunidad)
             rutasTrayectos(trayectos)
             rutasCancelacion(cancelacion)
-            rutasRegistroAlertas(registroAlertas, ubicacionesAlerta)
+            rutasRegistroAlertas(registroAlertas, ubicacionesAlerta, descripcionAlerta)
             rutasAlertas(consulta, atencion)
             rutasEnlace(enlaces)
             rutasTiempoReal(tiempoReal, tokens)

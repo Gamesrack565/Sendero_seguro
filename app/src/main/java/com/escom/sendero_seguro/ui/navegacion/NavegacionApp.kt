@@ -413,8 +413,11 @@ fun NavegacionApp(
                     onIniciarVoz = { voz.iniciarDictadoRelato(texto) },
                     onDetenerVoz = { if (voz.dictandoRelato.value) voz.detenerDictadoRelato() },
                     onAnalizar = { voz.clasificarRelatoActual() },
-                    onUsar = { id, nombre, t -> modulo2.elegirTipoIncidente(id, nombre, t.ifBlank { null }); irA07() },
-                    onSoloTexto = { t -> modulo2.agregarDescripcion(t); irA07() },
+                    onUsar = { id, nombre, t ->
+                        modulo2.elegirTipoIncidente(id, nombre, t.ifBlank { null }, sugerencia?.resolverConCatalogo(tiposAlerta))
+                        irA07()
+                    },
+                    onSoloTexto = { t -> modulo2.agregarDescripcion(t, sugerencia?.resolverConCatalogo(tiposAlerta)); irA07() },
                     onOmitir = { irA07() }
                 )
             }
