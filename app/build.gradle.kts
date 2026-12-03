@@ -84,7 +84,11 @@ android {
         release {
             if (firmaArchivo != null) signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "API_BASE_URL", "\"${urlForzada ?: urlNube}\"")
-            buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"\"")
+            // Teléfono con SMSGate que recibe las alertas por SMS cuando no hay internet ni malla y las pasa al
+            // servidor de Azure. Se puede cambiar con -PsenderoSmsGatewayNumber=… sin tocar el código.
+            val smsPasarela = providers.gradleProperty("senderoSmsGatewayNumber").orNull?.takeIf { it.isNotBlank() } ?: "+525670114154"
+            require(Regex("\\+?[0-9]{10,15}").matches(smsPasarela)) { "senderoSmsGatewayNumber debe tener de 10 a 15 dígitos" }
+            buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"$smsPasarela\"")
             optimization {
                 enable = false
             }

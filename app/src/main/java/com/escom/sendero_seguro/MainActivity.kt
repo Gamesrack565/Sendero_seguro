@@ -121,7 +121,8 @@ class MainActivity : FragmentActivity() {
                         permisos.add(Manifest.permission.ACCESS_FINE_LOCATION)
                         permisos.add(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
-                    if (BuildConfig.DEBUG && BuildConfig.SMS_GATEWAY_NUMBER.isNotBlank() &&
+                    // SMS de contingencia (RF-8): solo si la app tiene número de pasarela.
+                    if (BuildConfig.SMS_GATEWAY_NUMBER.isNotBlank() &&
                         checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED
                     ) {
                         permisos.add(Manifest.permission.SEND_SMS)

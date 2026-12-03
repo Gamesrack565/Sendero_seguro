@@ -4,6 +4,8 @@
 
     <!-- Módulo 1: API, huella para cancelar y exclusión del ahorro de batería (A-12) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- RF-8: SMS de contingencia a la pasarela SMSGate cuando no hay internet ni malla. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />

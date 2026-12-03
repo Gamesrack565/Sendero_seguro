@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
-import com.escom.sendero_seguro.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
@@ -26,8 +25,8 @@ class EnvioSmsContingencia(
 ) {
     suspend fun enviar(alerta: AlertaEmergencia): ResultadoSmsContingencia {
         val destino = numeroPasarela.trim()
-        if (!BuildConfig.DEBUG || !destino.matches(Regex("\\+?[0-9]{10,15}"))) {
-            return ResultadoSmsContingencia.Fallo("No hay número de pasarela SMS local configurado")
+        if (!destino.matches(Regex("\\+?[0-9]{10,15}"))) {
+            return ResultadoSmsContingencia.Fallo("No hay número de pasarela SMS configurado")
         }
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.SEND_SMS) !=
             PackageManager.PERMISSION_GRANTED
