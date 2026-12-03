@@ -152,7 +152,8 @@ interface SenderoContextValue {
   actualizarUmbralIA1: (umbral: number) => void;
   actualizarMinReportesIA2: (min: number) => void;
   cambiarEstadoModeloIA4: (estado: 'ACTIVO' | 'EN_PRUEBA') => void;
-  ejecutarReentrenamientoIA: () => void;
+  /** Simulación: genera la versión nueva. Conectado: descarga los ejemplos con consentimiento para ia/entrenar.py. */
+  ejecutarReentrenamientoIA: () => Promise<Resultado>;
 }
 
 const SenderoContext = createContext<SenderoContextValue | null>(null);
@@ -223,6 +224,8 @@ function conectadoInicial(): Partial<PersistedState> {
     alertas: [],
     reportes: [],
     bitacora: [],
+    modelosIA: [],
+    retroalimentacionIA: [],
   };
 }
 
@@ -333,6 +336,32 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return lista;
   }, []);
 
+  // W-10: modelos y correcciones recientes desde el servidor.
+  const idsModelos = useRef<Partial<Record<ModeloIA['codigo'], number>>>({});
+  const recargarModelosIA = useCallback(async () => {
+    const [m, retro] = await Promise.all([srv.cargarModelosIA(), srv.cargarRetroalimentacionIA()]);
+    idsModelos.current = m.ids;
+    setModelosIA(m.modelos);
+    setRetroalimentacionIA(retro);
+    setReentrenamientoInfo(m.reentrenamiento);
+  }, []);
+  // Los deslizadores mandan el cambio cuando la persona deja de moverlos.
+  const esperaCambio = useRef<Partial<Record<string, ReturnType<typeof setTimeout>>>>({});
+  const cambiarEnServidor = useCallback(
+    (codigo: ModeloIA['codigo'], cambio: Parameters<typeof srv.cambiarModeloIA>[1], esperaMs = 0) => {
+      const id = idsModelos.current[codigo];
+      if (id === undefined) return;
+      clearTimeout(esperaCambio.current[codigo]);
+      esperaCambio.current[codigo] = setTimeout(() => {
+        srv
+          .cambiarModeloIA(id, cambio)
+          .catch((e) => setErrorCarga(srv.mensajeDeError(e)))
+          .finally(() => void recargarModelosIA().catch(() => undefined));
+      }, esperaMs);
+    },
+    [recargarModelosIA]
+  );
+
   const recargar = useCallback(async () => {
     if (!CONECTADO || !currentUser) return;
     setCargando(true);
@@ -358,6 +387,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setBitacora(bit.entradas);
         setBitacoraIntegra(bit.integra);
         setMedianaAcuseServidor(await srv.cargarMedianaAcuse(30).catch(() => null));
+        await recargarModelosIA().catch(() => undefined);
       } else {
         const mia = await srv.cargarMiUnidad(cat.tipos);
         setUnidades(mia ? [mia] : []);
@@ -367,7 +397,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } finally {
       setCargando(false);
     }
-  }, [currentUser, recargarAlertas]);
+  }, [currentUser, recargarAlertas, recargarModelosIA]);
 
   // Al iniciar sesión (o recargar la página con sesión guardada) se piden los datos
   useEffect(() => {
@@ -1499,9 +1529,10 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setModelosIA((prev) =>
         prev.map((m) => (m.codigo === 'IA-1' ? { ...m, umbral_confianza: clamped } : m))
       );
-      registrarBitacora('AJUSTAR_UMBRAL_IA', 'modelo_ia', 'IA-1', { umbral_confianza: clamped });
+      if (CONECTADO) cambiarEnServidor('IA-1', { umbralConfianza: clamped }, 600);
+      else registrarBitacora('AJUSTAR_UMBRAL_IA', 'modelo_ia', 'IA-1', { umbral_confianza: clamped });
     },
-    [registrarBitacora]
+    [registrarBitacora, cambiarEnServidor]
   );
 
   const actualizarMinReportesIA2 = useCallback(
@@ -1510,9 +1541,10 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setModelosIA((prev) =>
         prev.map((m) => (m.codigo === 'IA-2' ? { ...m, min_reportes_celda: clamped } : m))
       );
-      registrarBitacora('AJUSTAR_PARAMETRO_IA', 'modelo_ia', 'IA-2', { min_reportes_celda: clamped });
+      if (CONECTADO) cambiarEnServidor('IA-2', { parametros: { min_reportes_celda: clamped } }, 600);
+      else registrarBitacora('AJUSTAR_PARAMETRO_IA', 'modelo_ia', 'IA-2', { min_reportes_celda: clamped });
     },
-    [registrarBitacora]
+    [registrarBitacora, cambiarEnServidor]
   );
 
   const cambiarEstadoModeloIA4 = useCallback(
@@ -1520,6 +1552,10 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setModelosIA((prev) =>
         prev.map((m) => (m.codigo === 'IA-4' ? { ...m, estado } : m))
       );
+      if (CONECTADO) {
+        cambiarEnServidor('IA-4', { estado });
+        return;
+      }
       registrarBitacora(
         estado === 'ACTIVO' ? 'ACTIVAR_MODELO_IA' : 'MANTENER_PRUEBA_IA',
         'modelo_ia',
@@ -1527,10 +1563,25 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
         { identificador: 'prioridad-v0.9', estado }
       );
     },
-    [registrarBitacora]
+    [registrarBitacora, cambiarEnServidor]
   );
 
-  const ejecutarReentrenamientoIA = useCallback(() => {
+  const ejecutarReentrenamientoIA = useCallback(async (): Promise<Resultado> => {
+    if (CONECTADO) {
+      // El entrenamiento corre fuera del servidor (ia/entrenar.py): aquí se bajan los ejemplos aptos.
+      try {
+        const ejemplos = await srv.ejemplosEntrenamientoIA1();
+        const url = URL.createObjectURL(new Blob([JSON.stringify(ejemplos, null, 1)], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ejemplos-ia1-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: srv.mensajeDeError(e) };
+      }
+    }
     setModelosIA((prev) =>
       prev.map((m) => {
         if (m.codigo === 'IA-1') {
@@ -1553,6 +1604,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ejemplos_anonimizados: reentrenamientoInfo.ejemplos,
       sin_datos_identidad: true,
     });
+    return { ok: true };
   }, [reentrenamientoInfo.ejemplos, registrarBitacora]);
 
   const estadisticas = useMemo(

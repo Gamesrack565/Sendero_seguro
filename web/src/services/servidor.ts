@@ -1,6 +1,6 @@
 // Modo conectado: lee los datos del servidor (Ktor, /api/v1) y los convierte a los tipos de la consola.
-// Solo se usa cuando VITE_USE_MOCK=false. Lo que el servidor todavía no tiene (IA-3, IA-4, modelos IA)
-// sigue saliendo de mockData.
+// Solo se usa cuando VITE_USE_MOCK=false. Los modelos IA-1 a IA-4 (W-10), el análisis IA-3 de cada reporte y la
+// prioridad IA-4 de cada alerta vienen del servidor.
 
 import {
   Alerta,
@@ -16,7 +16,9 @@ import {
   NotificacionEstado,
   ReglaCanalizacion,
   RegistroEstadisticoAlerta,
+  ModeloIA,
   ReporteComunitario,
+  RetroalimentacionIA,
   TipoIncidenteVersion,
   UbicacionAlerta,
   UnidadAtencion,
@@ -98,6 +100,10 @@ interface AlertaResumenJson {
   nivelEscalamiento: number;
   sinAcuse: boolean;
   ultimaUbicacion?: UbicacionJson;
+  /** IA-4 si la prioridad la calculó el modelo; CATALOGO si es la del catálogo (respaldo). */
+  prioridadFuente?: 'IA-4' | 'CATALOGO';
+  prioridadCatalogo?: number;
+  prioridadMotivos?: string[];
 }
 interface AlertaDetalleJson extends AlertaResumenJson {
   emisor?: { nombre: string; telefonoMovil: string; identificadorInstitucional: string; escuela: string };
@@ -149,6 +155,19 @@ interface ReporteModeracionJson {
   tipoSugeridoId?: number;
   confianzaSugerencia?: number;
   decisiones?: { decision: string; motivo?: string; decididoEn: string; unidoAFolio?: string }[];
+  analisisIa?: AnalisisIaJson;
+}
+interface AnalisisIaJson {
+  modelo: string;
+  probDuplicado: number;
+  duplicadoDeFolio?: string;
+  probDatosPersonales: number;
+  datosPersonales?: string[];
+  fragmentoDatosPersonales?: string;
+  probOfensivo: number;
+  ofensivo?: string[];
+  fragmentoOfensivo?: string;
+  sugerencia?: string;
 }
 interface RegistroBitacoraJson {
   id: number;
@@ -571,7 +590,7 @@ export function alertaDe(r: AlertaResumenJson, det?: AlertaDetalleJson | null, e
     tipo_nombre: r.tipoIncidente.nombre,
     categoria: categoria(r.tipoIncidente.categoria),
     // El servidor manda una puntuación 0–100: la de IA-4 o, sin ella, (6 − prioridad del catálogo) × 20
-    prioridad_catalogo: prioridad15(6 - r.prioridad / 20),
+    prioridad_catalogo: prioridad15(r.prioridadCatalogo ?? 6 - r.prioridad / 20),
     clasificacion_origen: det ? `detonador ${det.detonador}` : undefined,
     descripcion: det?.descripcion ?? '',
     zona_nombre: zona,
@@ -580,8 +599,8 @@ export function alertaDe(r: AlertaResumenJson, det?: AlertaDetalleJson | null, e
     unidad_asignada_id: actual?.unidadId ?? '',
     unidad_asignada_nombre: actual?.unidadNombre ?? 'Sin unidad',
     corporacion_nombre: actual?.corporacion ?? '—',
-    prioridad_ia: null, // IA-4 todavía no está en el servidor
-    prioridad_motivos: det?.prioridadMotivos ?? [],
+    prioridad_ia: r.prioridadFuente === 'IA-4' ? r.prioridad : null,
+    prioridad_motivos: det?.prioridadMotivos ?? r.prioridadMotivos ?? [],
     estado: r.estado as AlertaEstado,
     canal_recepcion: r.canalRecepcion as CanalRecepcion,
     nivel_escalamiento: r.nivelEscalamiento,
@@ -641,11 +660,11 @@ export async function cambiarEstadoAlerta(id: string, estado: AlertaEstado, resu
 
 // ---------- Reportes (moderación) ----------
 
-// El servidor todavía no manda el análisis IA-3 ni la escuela del autor: se toman de la simulación
-// (mismo folio). Un reporte que no está en la simulación lleva el análisis en cero.
+// IA-3 viene del servidor (analisisIa). La escuela del autor todavía no: se toma de la simulación (mismo folio).
+// Sin análisis (modelo inactivo o reporte viejo) no hay sugerencias.
 const SIMULADOS = new Map(INITIAL_REPORTES.map((r) => [r.folio, r]));
 const SIN_IA = {
-  modelo_identificador: 'moderacion-v1.2',
+  modelo_identificador: 'sin análisis',
   prob_duplicado: 0,
   prob_datos_personales: 0,
   prob_ofensivo: 0,
@@ -682,7 +701,7 @@ function reporteDe(r: ReporteModeracionJson, tiposPorId: Map<number, string>): R
     hace_texto: haceTexto(r.recibidoEn),
     etiquetas_ia: etiquetas.length === 0 && sim ? sim.etiquetas_ia : etiquetas,
     tiene_evidencia_foto: r.evidencias.length > 0,
-    analisis_ia: sim ? { ...sim.analisis_ia } : { ...SIN_IA },
+    analisis_ia: r.analisisIa ? analisisDe(r.analisisIa) : sim ? { ...sim.analisis_ia } : { ...SIN_IA },
     motivo_decision: ultima?.motivo,
   };
 }
@@ -773,4 +792,182 @@ export function estadisticasDe(alertas: Alerta[]): RegistroEstadisticoAlerta[] {
       };
     })
     .filter((r) => r.dia_indice >= 0 && r.dia_indice <= 29);
+}
+
+
+// ---------- IA-3 en W-05 ----------
+
+function analisisDe(a: AnalisisIaJson): ReporteComunitario['analisis_ia'] {
+  return {
+    modelo_identificador: a.modelo,
+    prob_duplicado: a.probDuplicado,
+    duplicado_de_folio: a.probDuplicado >= 0.5 ? a.duplicadoDeFolio : undefined,
+    duplicado_nota: a.probDuplicado >= 0.5 && a.duplicadoDeFolio ? 'mismo hecho cerca y a poco tiempo' : undefined,
+    prob_datos_personales: a.probDatosPersonales,
+    datos_personales_detalle: a.datosPersonales?.length ? a.datosPersonales.join(', ') : undefined,
+    texto_sensible_resaltado: a.fragmentoDatosPersonales,
+    prob_ofensivo: a.probOfensivo,
+    sugerencia: (a.sugerencia ?? 'revisar el contenido antes de publicar.').replace(/^./, (c) => c.toLowerCase()),
+  };
+}
+
+// ---------- W-10 Supervisión de modelos IA ----------
+
+interface ModeloIaJson {
+  id: number;
+  codigo: ModeloIA['codigo'];
+  nombre: string;
+  identificador: string;
+  ejecucion: ModeloIA['ejecucion'];
+  estado: ModeloIA['estado'];
+  umbralConfianza?: number;
+  parametros: Record<string, unknown>;
+  metricasValidacion: Record<string, unknown>;
+  entrenadoEn?: string;
+  proximoReentrenamientoEn?: string;
+  disponible: boolean;
+  operacion: {
+    sugerencias: number;
+    aceptadas: number;
+    pctAceptadas?: number;
+    latenciaMediaMs?: number;
+    latenciaP95Ms?: number;
+    pctRespaldo?: number;
+    aptasEntrenamiento: number;
+  };
+}
+
+const DONDE: Record<ModeloIA['codigo'], string> = {
+  'IA-1': 'en el teléfono sin internet y en el servidor',
+  'IA-2': 'servidor, con cada capa de riesgo · celdas de 150 m × 8 franjas',
+  'IA-3': 'servidor, al recibir cada reporte',
+  'IA-4': 'servidor, en línea · respaldo: prioridad del catálogo',
+};
+const NOTAS: Record<ModeloIA['codigo'], string> = {
+  'IA-1': 'Bajo el umbral no se sugiere tipo; la persona elige de la lista. Si el modelo falla, la app usa las reglas.',
+  'IA-2': 'Celdas con menos reportes muestran solo el histórico (evita pronósticos sin datos).',
+  'IA-3': 'Nunca publica ni rechaza sola: solo marca y sugiere al Administrador.',
+  'IA-4': 'Si tarda más de 200 ms o falla, la cola se ordena por la prioridad del catálogo y la antigüedad.',
+};
+
+function num(v: unknown): number | undefined {
+  return typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : undefined;
+}
+function dec(v: unknown, d = 2) {
+  const n = num(v);
+  return n === undefined ? '—' : n.toFixed(d);
+}
+function pct(v: unknown) {
+  const n = num(v);
+  return n === undefined ? '—' : `${Math.round(n)} %`;
+}
+function pct01(v: unknown) {
+  const n = num(v);
+  return n === undefined ? '—' : `${Math.round(n * 100)} %`;
+}
+
+export function modeloDe(m: ModeloIaJson): ModeloIA {
+  const v = m.metricasValidacion;
+  const o = m.operacion;
+  const ms = o.latenciaP95Ms !== undefined ? `${Math.round(o.latenciaP95Ms)} ms` : '—';
+  const metricas: ModeloIA['metricas'] = {
+    'IA-1': [
+      { valor: dec(v.f1Macro), etiqueta: 'F1 macro (validación)' },
+      { valor: pct(o.pctAceptadas), etiqueta: `sugerencias aceptadas (${o.sugerencias})` },
+      { valor: pct01(v.aciertoFrasesAMano), etiqueta: 'acierto en frases nuevas' },
+    ],
+    'IA-2': [
+      { valor: dec(v.auc), etiqueta: 'AUC (14 días siguientes)' },
+      { valor: dec(v.aucSoloHistorico), etiqueta: 'AUC solo con el histórico' },
+      { valor: pct01(v.tasaAlto), etiqueta: 'celdas ALTO con incidente' },
+    ],
+    'IA-3': [
+      { valor: dec(v.precisionDuplicados), etiqueta: 'precisión en duplicados' },
+      { valor: dec(v.recallDatosPersonales), etiqueta: 'recall datos personales' },
+      { valor: dec(v.f1Ofensivo), etiqueta: 'F1 lenguaje ofensivo o spam' },
+    ],
+    'IA-4': [
+      { valor: dec(v.concordancia), etiqueta: 'concordancia con la urgencia' },
+      { valor: ms, etiqueta: 'latencia p95 en servidor' },
+      { valor: pct(o.pctRespaldo), etiqueta: `usó el respaldo (${o.sugerencias} alertas)` },
+    ],
+  }[m.codigo];
+  const fecha = m.entrenadoEn ? fechaLocal(m.entrenadoEn).slice(0, 10) : '—';
+  const datos = v.datos === 'sinteticos' ? ' · datos sintéticos' : '';
+  return {
+    id: m.id,
+    codigo: m.codigo,
+    nombre: `${m.codigo} ${m.nombre}`,
+    identificador: m.identificador,
+    subtitulo: `${m.identificador} · ${DONDE[m.codigo]}${datos} · entrenado ${fecha}`,
+    ejecucion: m.ejecucion,
+    estado: m.estado,
+    metricas,
+    umbral_confianza: m.umbralConfianza,
+    min_reportes_celda: num(m.parametros.min_reportes_celda),
+    nota_pie: NOTAS[m.codigo],
+    version_candidata: m.estado === 'EN_PRUEBA' ? m.identificador : undefined,
+    tiene_metricas_validacion: Object.keys(v).length > 0,
+  };
+}
+
+export interface ModelosServidor {
+  modelos: ModeloIA[];
+  ids: Record<ModeloIA['codigo'], number>;
+  reentrenamiento: { fecha: string; ejemplos: number };
+}
+
+/** El modelo de cada función que este servidor ejecuta (el que trae), con sus métricas. */
+export async function cargarModelosIA(): Promise<ModelosServidor> {
+  const lista = (await api<ModeloIaJson[]>('GET', '/ia/modelos')) ?? [];
+  const elegidos = (['IA-1', 'IA-2', 'IA-3', 'IA-4'] as const)
+    .map((c) => lista.find((m) => m.codigo === c && m.disponible) ?? lista.find((m) => m.codigo === c))
+    .filter((m): m is ModeloIaJson => Boolean(m));
+  const ia1 = elegidos.find((m) => m.codigo === 'IA-1');
+  return {
+    modelos: elegidos.map(modeloDe),
+    ids: Object.fromEntries(elegidos.map((m) => [m.codigo, m.id])) as ModelosServidor['ids'],
+    reentrenamiento: {
+      fecha: ia1?.proximoReentrenamientoEn ? fechaLocal(ia1.proximoReentrenamientoEn).slice(0, 10) : '—',
+      ejemplos: ia1?.operacion.aptasEntrenamiento ?? 0,
+    },
+  };
+}
+
+export async function cambiarModeloIA(
+  id: number,
+  cambio: { estado?: ModeloIA['estado']; umbralConfianza?: number; parametros?: Record<string, number> }
+): Promise<void> {
+  await api('PATCH', `/ia/modelos/${id}`, cambio);
+}
+
+interface RetroalimentacionJson {
+  id: number;
+  codigo: RetroalimentacionIA['modelo'];
+  sugerencia: string;
+  decisionHumana?: string;
+  confianza?: number;
+  aceptada?: boolean;
+  usoRespaldo: boolean;
+  creadaEn: string;
+  folio?: string;
+}
+
+export async function cargarRetroalimentacionIA(): Promise<RetroalimentacionIA[]> {
+  const lista = (await api<RetroalimentacionJson[]>('GET', '/ia/retroalimentacion?limite=30')) ?? [];
+  return lista.map((r) => ({
+    id: r.id,
+    fecha: fechaLocal(r.creadaEn),
+    modelo: r.codigo,
+    sugerencia: r.folio ? `${r.sugerencia} · ${r.folio}` : r.sugerencia,
+    decision_humana:
+      r.decisionHumana ??
+      (r.codigo === 'IA-4' ? (r.usoRespaldo ? 'Se ordenó por el catálogo' : 'Se usó para ordenar la cola') : 'Sin decisión todavía'),
+    confianza: r.confianza ?? null,
+  }));
+}
+
+/** Ejemplos con consentimiento para reentrenar IA-1 con ia/entrenar.py (sin datos de quién los escribió). */
+export async function ejemplosEntrenamientoIA1(): Promise<{ texto: string; codigo: string }[]> {
+  return (await api<{ texto: string; codigo: string }[]>('GET', '/ia/entrenamiento/ia-1')) ?? [];
 }

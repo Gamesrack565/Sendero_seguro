@@ -12,6 +12,7 @@ export const ModelosIaPage: React.FC = () => {
     actualizarMinReportesIA2,
     cambiarEstadoModeloIA4,
     ejecutarReentrenamientoIA,
+    modoConectado: conectado,
   } = useSendero();
 
   const [showRetrainModal, setShowRetrainModal] = useState(false);
@@ -26,6 +27,13 @@ export const ModelosIaPage: React.FC = () => {
   const ia2 = modelosIA.find((m) => m.codigo === 'IA-2')!;
   const ia3 = modelosIA.find((m) => m.codigo === 'IA-3')!;
   const ia4 = modelosIA.find((m) => m.codigo === 'IA-4')!;
+  if (!ia1 || !ia2 || !ia3 || !ia4) {
+    return (
+      <div className="card" style={{ padding: 24, color: 'var(--text-secondary)' }}>
+        Cargando los modelos IA del servidor…
+      </div>
+    );
+  }
 
   const umbralPct = (((ia1.umbral_confianza ?? 0.7) - 0.5) / (0.95 - 0.5)) * 100;
   const minRepPct = (((ia2.min_reportes_celda ?? 3) - 1) / (10 - 1)) * 100;
@@ -238,10 +246,10 @@ export const ModelosIaPage: React.FC = () => {
               disabled={ia4.estado === 'ACTIVO' || !ia4.tiene_metricas_validacion}
               onClick={() => {
                 cambiarEstadoModeloIA4('ACTIVO');
-                notify('Modelo IA-4 prioridad-v0.9 activado en producción y registrado en bitácora.');
+                notify(`Modelo IA-4 ${ia4.identificador} activado en producción y registrado en bitácora.`);
               }}
             >
-              {ia4.estado === 'ACTIVO' ? 'v0.9 Activo' : 'Activar v0.9'}
+              {ia4.estado === 'ACTIVO' ? `${ia4.identificador} activo` : `Activar ${ia4.identificador}`}
             </button>
             <button
               type="button"
@@ -250,7 +258,7 @@ export const ModelosIaPage: React.FC = () => {
               disabled={ia4.estado === 'EN_PRUEBA'}
               onClick={() => {
                 cambiarEstadoModeloIA4('EN_PRUEBA');
-                notify('Modelo IA-4 prioridad-v0.9 mantenido en estado EN_PRUEBA.');
+                notify(`Modelo IA-4 ${ia4.identificador} en prueba: calcula la prioridad pero la cola usa el catálogo.`);
               }}
             >
               Seguir en prueba
@@ -358,10 +366,16 @@ export const ModelosIaPage: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-purple"
-                onClick={() => {
-                  ejecutarReentrenamientoIA();
+                onClick={async () => {
+                  const r = await ejecutarReentrenamientoIA();
                   setShowRetrainModal(false);
-                  notify('Reentrenamiento completado: clasificador-v2.4 generado y registrado en bitácora.');
+                  notify(
+                    !r.ok
+                      ? `No se pudo: ${r.error}`
+                      : conectado
+                        ? 'Ejemplos descargados. Corre ia/entrenar.py con ellos y publica el modelo nuevo con el servidor.'
+                        : 'Reentrenamiento completado: clasificador-v2.4 generado y registrado en bitácora.'
+                  );
                 }}
               >
                 Confirmar y reentrenar
