@@ -2336,7 +2336,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Ubicacion'
             - type: 'null'
-        websocket: { type: string, example: wss://api.sendero-seguro.example/api/v1/ws/enlace/… }
+        websocket: { type: string, example: 'wss://api.sendero-seguro.example/api/v1/ws/enlace/…' }
 
     SmsEntrante:
       type: object
@@ -2360,9 +2360,9 @@ components:
           type: object
           properties:
             messageId: { type: string, description: 'Id del mensaje; en los de estado, el que mandó el servidor' }
-            message: { type: string, description: Texto del SMS (`sms:received`) }
-            sender: { type: string, description: Número de origen (`sms:received`) }
-            reason: { type: string, description: Motivo de la falla (`sms:failed`) }
+            message: { type: string, description: 'Texto del SMS (`sms:received`)' }
+            sender: { type: string, description: 'Número de origen (`sms:received`)' }
+            reason: { type: string, description: 'Motivo de la falla (`sms:failed`)' }
 
     LoteSync:
       type: object
