@@ -84,6 +84,32 @@ class AvisosTest : PruebaConBaseDatos() {
     }
 
     @Test
+    fun `el push a la red de apoyo lleva el enlace, quien pide ayuda y su telefono para A-13`() {
+        vaciarCola()
+        val telefonoBeto = "00000000-0000-4000-8000-0000000000d2"
+        sql(
+            """INSERT INTO dispositivo (id, usuario_id, modelo, android_api, fcm_token)
+               VALUES (?::uuid, '00000000-0000-4000-8000-000000000002', 'Pixel de Beto', 34, 'token-fcm-de-prueba-beto')
+               ON CONFLICT (id) DO UPDATE SET fcm_token = EXCLUDED.fcm_token""",
+            telefonoBeto,
+        )
+        try {
+            val id = alertaDespachada()
+            val (e, _) = envio()
+            e.procesarPendientes()
+
+            val aviso = push.enviados.single { it.destino == "token-fcm-de-prueba-beto" && it.datos["tipo"] == "RED_APOYO" }
+            assertEquals(id.toString(), aviso.datos["alertaId"])
+            assertEquals("https://sendero.example/enlace/${enlaces.tokenDeAlerta(id)}", aviso.datos["enlace"])
+            assertEquals("Ana", aviso.datos["nombre"])
+            assertEquals("5510000001", aviso.datos["telefono"])
+            assertTrue(!aviso.datos["tipoIncidente"].isNullOrBlank())
+        } finally {
+            sql("DELETE FROM dispositivo WHERE id = ?::uuid", telefonoBeto)
+        }
+    }
+
+    @Test
     fun `con push registrado va por push y el contacto SOLO_AVISO no recibe el enlace`() {
         vaciarCola()
         sql("UPDATE contacto_confianza SET nivel_acceso = 'SOLO_AVISO' WHERE id = '00000000-0000-4000-8000-0000000000c1'")

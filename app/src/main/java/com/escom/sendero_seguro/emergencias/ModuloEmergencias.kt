@@ -11,6 +11,9 @@ import com.escom.sendero_seguro.cola.ColaAlertaSyncWorker
 import com.escom.sendero_seguro.cola.GestorColaSincronizacion
 import com.escom.sendero_seguro.emergencias.AvisoMallaUsuario
 import com.escom.sendero_seguro.emergencias.remoto.CanalServidorAlertas
+import com.escom.sendero_seguro.emergencias.remoto.DescripcionAlertaDto
+import com.escom.sendero_seguro.emergencias.remoto.DesgloseRelatoDto
+import com.escom.sendero_seguro.emergencias.remoto.SugerenciaIA1Dto
 import com.escom.sendero_seguro.emergencias.remoto.CanalUbicaciones
 import com.escom.sendero_seguro.emergencias.remoto.LecturaUbicacionDto
 import com.escom.sendero_seguro.emergencias.remoto.ResultadoUbicaciones
@@ -45,6 +48,9 @@ class ModuloEmergencias(
 ) {
 
     companion object {
+        /** Estados en los que la alerta terminó: el teléfono deja de compartir la ubicación. */
+        private val ESTADOS_FINALES = setOf(EstadoAlertaE01.CERRADA, EstadoAlertaE01.CANCELADA, EstadoAlertaE01.EXPIRADA)
+
         private const val TAG = "MODULO2_MOTOR_P4_P6"
         private const val UBICACIONES_POR_ENVIO = 100
 
@@ -460,6 +466,8 @@ class ModuloEmergencias(
                             pendientes.forEach {
                                 colaOffline.marcarSincronizadoYEliminar(it.first.alertaId, esAlerta = true)
                             }
+                            // El servidor ya no recibe ubicaciones: se cerró, se canceló o venció.
+                            alCambiarEstadoEnServidor(alertaIdPadre)
                             break
                         }
                         ResultadoUbicaciones.REINTENTAR -> {
@@ -871,23 +879,67 @@ class ModuloEmergencias(
             totalContactos = total,
             circuloNotificado = null
         )
-        if (estadoFinal == EstadoAlertaE01.CERRADA || estadoFinal == EstadoAlertaE01.CANCELADA) desactivarAlertaEmergencia()
+        if (estadoFinal in ESTADOS_FINALES) desactivarAlertaEmergencia()
+    }
+
+    /**
+     * El servidor avisó por push que cambió una alerta propia (acuse, atención, cierre…) o la app volvió a primer
+     * plano: se trae su estado para que la alerta no siga activa en el teléfono cuando ya se cerró (CU-22, RF-9).
+     */
+    fun alCambiarEstadoEnServidor(alertaId: String? = null) {
+        val activa = _alertaActiva.value?.takeIf { it.activa } ?: return
+        if (alertaId != null && alertaId != activa.idAlerta) return
+        moduloScope.launch {
+            runCatching { actualizarSeguimientoDesdeServidor() }
+                .onFailure { Log.w(TAG, "No se pudo traer el estado de la alerta ${activa.idAlerta}", it) }
+        }
     }
 
     /** A-08: id de la alerta activa o, durante la cuenta regresiva, el que tendrá al enviarse. */
     fun idAlertaEnCurso(): String? = _alertaActiva.value?.idAlerta ?: idAlertaEnCuenta
 
     /** A-06 «Solo enviar texto»: agrega el relato a la alerta activa sin cambiar su tipo. */
-    fun agregarDescripcion(texto: String) {
-        _alertaActiva.value?.let { _alertaActiva.value = it.copy(descripcionRelato = texto.take(500)) }
+    fun agregarDescripcion(texto: String, sugerencia: ResultadoClasificacionIA1? = null) {
+        val activa = _alertaActiva.value ?: return
+        val relato = texto.take(500)
+        _alertaActiva.value = activa.copy(descripcionRelato = relato)
+        describirEnServidor(activa.idAlerta, DescripcionAlertaDto(descripcion = relato.ifBlank { null }, descripcionDetalle = sugerencia?.desglose()))
     }
+
+    /**
+     * A-06: el relato, el tipo y la sugerencia de IA-1 se mandan a `PATCH /alertas/{id}`. Si no hay señal o la alerta
+     * todavía no llega al servidor (va por la malla, SMS o cola), se reintenta cada 15 s mientras la alerta siga activa.
+     */
+    private var jobDescripcion: Job? = null
+    private val TAG_A06 = "A06_SERVIDOR"
+    private val MAX_INTENTOS_DESCRIPCION = 240 // 1 h con un intento cada 15 s
+
+    private fun describirEnServidor(alertaId: String, d: DescripcionAlertaDto) {
+        val canal = servidor ?: return
+        if (d.tipoIncidenteId == null && d.descripcion == null && d.descripcionDetalle == null) return
+        jobDescripcion?.cancel()
+        jobDescripcion = moduloScope.launch {
+            repeat(MAX_INTENTOS_DESCRIPCION) {
+                if (_alertaActiva.value?.idAlerta != alertaId || _alertaActiva.value?.activa != true) return@launch
+                when (canal.describir(alertaId, d)) {
+                    ResultadoUbicaciones.ENTREGADAS -> { Log.i(TAG_A06, "Relato y tipo guardados en el servidor"); return@launch }
+                    ResultadoUbicaciones.DESCARTAR, ResultadoUbicaciones.ALERTA_TERMINADA -> return@launch
+                    ResultadoUbicaciones.REINTENTAR -> delay(15_000)
+                }
+            }
+        }
+    }
+
+    private fun ResultadoClasificacionIA1.desglose(): DesgloseRelatoDto? =
+        DesgloseRelatoDto(que.ifBlank { null }, donde.ifBlank { null }, quien.ifBlank { null }, cuando.ifBlank { null })
+            .takeIf { it.que != null || it.donde != null || it.quien != null || it.cuando != null }
 
     /**
      * A-05 y A-06: tipo de incidente elegido por la persona (o la sugerencia de IA-1 que aceptó).
      * Durante la cuenta regresiva se guarda y sale con la alerta; si la alerta ya salió como genérica,
      * se agrega a la alerta activa en el teléfono (CU-13, «no retrasa el envío»).
      */
-    fun elegirTipoIncidente(tipoId: Int, nombre: String, descripcion: String? = null) {
+    fun elegirTipoIncidente(tipoId: Int, nombre: String, descripcion: String? = null, sugerencia: ResultadoClasificacionIA1? = null) {
         val activa = _alertaActiva.value
         if (activa == null || !activa.activa) {
             tipoElegidoPreEnvio = tipoId to nombre
@@ -898,6 +950,19 @@ class ModuloEmergencias(
             nombreTipoIncidente = nombre,
             esGenerica = false,
             descripcionRelato = descripcion ?: activa.descripcionRelato
+        )
+        // La sugerencia solo cuenta si superó el umbral: entonces su id ya es el del catálogo del servidor.
+        val ia1 = sugerencia?.takeIf { it.superaUmbral && it.tipoSugeridoId > 0 }
+        describirEnServidor(
+            activa.idAlerta,
+            DescripcionAlertaDto(
+                tipoIncidenteId = tipoId,
+                descripcion = descripcion?.take(500)?.ifBlank { null },
+                descripcionDetalle = sugerencia?.desglose(),
+                sugerencia = ia1?.let {
+                    SugerenciaIA1Dto(it.tipoSugeridoId, it.confianza.toDouble().coerceIn(0.0, 1.0), it.tipoSugeridoId == tipoId, it.latenciaMs)
+                },
+            ),
         )
     }
 

@@ -46,6 +46,9 @@ class ServidorAlertasMallaTest {
     ) : EmergenciasApi {
         var consultasDeDetalle = 0
 
+        override suspend fun describirAlerta(alertaId: String, body: DescripcionAlertaDto): Response<kotlinx.serialization.json.JsonObject> =
+            error("No se usa en esta prueba")
+
         override suspend fun registrarAlerta(body: AlertaNuevaDto): Response<AlertaRegistradaDto> =
             Response.success(
                 codigoRegistro,

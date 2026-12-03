@@ -287,6 +287,8 @@ class EnvioAvisos(
         val tokenFcm: String?,
         val telefonoCuenta: String?,
         val telefonoContacto: String?,
+        /** Teléfono de quien envió la alerta: solo viaja a la red de apoyo con enlace (A-13 «Llamar a…»). */
+        val telefonoEmisor: String?,
         val contexto: Contexto,
     ) {
         val datosPush: Map<String, String>
@@ -296,6 +298,11 @@ class EnvioAvisos(
                 reporteId?.let { put("reporteId", it.toString()) }
                 trayectoId?.let { put("trayectoId", it.toString()) }
                 contexto.folio?.let { put("folio", it) }
+                // A-13: la app abre el aviso a la red de apoyo con el enlace en vivo, quién pide ayuda y qué pasa.
+                contexto.enlace?.let { put("enlace", it) }
+                contexto.emisorNombre?.let { put("nombre", it) }
+                contexto.tipoIncidente?.let { put("tipoIncidente", it) }
+                if (contexto.enlace != null) telefonoEmisor?.let { put("telefono", it) }
             }
     }
 
@@ -312,6 +319,7 @@ class EnvioAvisos(
                   -- De quién es el aviso: quien envió la alerta, quien compartió el trayecto o quien agregó al contacto.
                   split_part(COALESCE(e.nombre, tu.nombre, cu.nombre), ' ', 1) AS emisor_nombre, tv.nombre AS tipo_nombre,
                   du.rol::text AS rol, du.telefono_movil AS telefono_cuenta, c.telefono AS telefono_contacto,
+                  e.telefono_movil AS telefono_emisor,
                   (SELECT d.fcm_token FROM dispositivo d WHERE d.usuario_id = n.usuario_id AND d.fcm_token IS NOT NULL
                    ORDER BY d.ultimo_visto_en DESC NULLS LAST, d.creado_en DESC LIMIT 1) AS fcm,
                   NOT EXISTS (SELECT 1 FROM contacto_confianza cc
@@ -349,6 +357,7 @@ class EnvioAvisos(
             tokenFcm = rs.getString("fcm"),
             telefonoCuenta = rs.getString("telefono_cuenta"),
             telefonoContacto = rs.getString("telefono_contacto"),
+            telefonoEmisor = rs.getString("telefono_emisor"),
             contexto = Contexto(
                 tipo = tipo,
                 folio = rs.getString("folio"),

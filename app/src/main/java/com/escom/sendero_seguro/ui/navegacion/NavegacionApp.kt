@@ -48,6 +48,7 @@ import com.escom.sendero_seguro.emergencias.resolverConCatalogo
 import com.escom.sendero_seguro.emergencias.TipoDetonador
 import com.escom.sendero_seguro.identidad.dominio.MiembroEstado
 import com.escom.sendero_seguro.identidad.dominio.UsuarioRol
+import com.escom.sendero_seguro.notificaciones.RegistroPush
 import com.escom.sendero_seguro.identidad.dominio.ResultadoCancelacion
 import com.escom.sendero_seguro.reportes.TipoReporteDto
 import com.escom.sendero_seguro.ui.mapa.Punto
@@ -108,6 +109,7 @@ import com.escom.sendero_seguro.BuildConfig
 import com.escom.sendero_seguro.cola.ColaAlertaSyncWorker
 import com.escom.sendero_seguro.cola.GestorColaSincronizacion
 import com.escom.sendero_seguro.emergencias.GestorColaLocalSQLiteER06
+import com.escom.sendero_seguro.emergencias.AcusesOperador
 import com.escom.sendero_seguro.emergencias.PaqueteMalla
 import com.escom.sendero_seguro.ui.pantallas.operacion.Pendiente
 import com.escom.sendero_seguro.ui.pantallas.operacion.PantallaConectividad
@@ -215,6 +217,14 @@ fun NavegacionApp(
 
     // A-14: si quien usa la app es Operador y llega un paquete de la malla sin internet, se abre el modo operador.
     val colaMalla = remember { GestorColaLocalSQLiteER06(context) }
+    // Push (RF-9): al iniciar sesión o registrarse, el token de este teléfono queda ligado a la cuenta.
+    LaunchedEffect(estadoAuth.usuario?.id) {
+        if (estadoAuth.usuario != null) RegistroPush.registrar(context)
+    }
+    LaunchedEffect(estadoAuth.usuario?.escuelaId) {
+        estadoAuth.usuario?.escuelaId?.let(auth::cargarNombreEscuela)
+    }
+
     LaunchedEffect(estadoAuth.usuario?.rol) {
         if (estadoAuth.usuario?.rol != UsuarioRol.OPERADOR) return@LaunchedEffect
         modulo2.flujoPaquetesMalla.collect { pkt ->
@@ -406,8 +416,11 @@ fun NavegacionApp(
                     onIniciarVoz = { voz.iniciarDictadoRelato(texto) },
                     onDetenerVoz = { if (voz.dictandoRelato.value) voz.detenerDictadoRelato() },
                     onAnalizar = { voz.clasificarRelatoActual() },
-                    onUsar = { id, nombre, t -> modulo2.elegirTipoIncidente(id, nombre, t.ifBlank { null }); irA07() },
-                    onSoloTexto = { t -> modulo2.agregarDescripcion(t); irA07() },
+                    onUsar = { id, nombre, t ->
+                        modulo2.elegirTipoIncidente(id, nombre, t.ifBlank { null }, sugerencia?.resolverConCatalogo(tiposAlerta))
+                        irA07()
+                    },
+                    onSoloTexto = { t -> modulo2.agregarDescripcion(t, sugerencia?.resolverConCatalogo(tiposAlerta)); irA07() },
                     onOmitir = { irA07() }
                 )
             }
@@ -498,7 +511,7 @@ fun NavegacionApp(
                     estado = estadoRed,
                     usuarioId = estadoAuth.usuario?.id,
                     puedeCoordinar = estadoAuth.usuario?.rol == UsuarioRol.COORDINADOR,
-                    escuela = null,
+                    escuela = estadoAuth.nombreEscuela,
                     onCargar = red::cargarCirculo,
                     onUnirse = red::unirse,
                     onCrear = red::crearCirculo,
@@ -519,7 +532,7 @@ fun NavegacionApp(
                         circulo = estadoRed.circulo?.nombreGrupo,
                         coordinaCirculo = estadoRed.circulo?.coordinadorId == estadoAuth.usuario?.id,
                         activacionSinDesbloquear = configActivacion.atajoActivo || configActivacion.widgetActivo,
-                        escuela = null
+                        escuela = estadoAuth.nombreEscuela
                     ),
                     esDesarrollo = esDesarrollo,
                     onCargar = { auth.cargarPerfil(); red.cargarCirculo() },
@@ -528,7 +541,7 @@ fun NavegacionApp(
                     onSolicitarBaja = auth::solicitarBaja,
                     onActivacion = { nav.navigate(Pantalla.A12.ruta) },
                     onContactos = { nav.navigate(Pantalla.A09.ruta) },
-                    onCerrarSesion = { auth.cerrarSesion(); nav.navigate(Pantalla.A03.ruta) { popUpTo(0) { inclusive = true } } },
+                    onCerrarSesion = { RegistroPush.olvidar(context); auth.cerrarSesion(); nav.navigate(Pantalla.A03.ruta) { popUpTo(0) { inclusive = true } } },
                     onHerramientas = { nav.navigate(Pantalla.HERRAMIENTAS.ruta) },
                     onLimpiarRetro = auth::limpiarRetro
                 )
@@ -721,9 +734,10 @@ fun NavegacionApp(
                         unidad = null,
                         hayInternet = redMalla.conectadoAInternet,
                         onAcusar = {
-                            // Acuse por la malla y en cola_alerta (vigencia 2 h) para sincronizarlo al recuperar señal.
-                            val acuse = modulo2.gestorMalla.acusarYAcudirOfflinePorMalla(v.paquete, estadoAuth.usuario?.id ?: "OPERADOR")
-                            colaMalla.encolarPendienteConVigencia(acuse.packetId, acuse.packetId.toByteArray(), tipoElemento = "ACUSE", ultimoCanal = "MALLA")
+                            // Acuse por la malla y guardado (vigencia 2 h) para mandarlo a /sync/lote al recuperar señal.
+                            modulo2.gestorMalla.acusarYAcudirOfflinePorMalla(v.paquete, estadoAuth.usuario?.id ?: "OPERADOR")
+                            AcusesOperador.encolar(context, v.paquete)
+                            scope.launch { AcusesOperador.sincronizar(context) }
                         },
                         onVolver = { nav.popBackStack() }
                     )
@@ -732,6 +746,7 @@ fun NavegacionApp(
             composable(Pantalla.A19.ruta) {
                 val redMalla by modulo2.estadoRedYMalla.collectAsState()
                 val pendMalla by colaMalla.pendientesCola.collectAsState()
+                val acuses by AcusesOperador.pendientes.collectAsState()
                 val colaRoom = remember { GestorColaSincronizacion(context) }
                 var pendientes by remember { mutableStateOf<List<Pendiente>>(emptyList()) }
                 var reintentando by remember { mutableStateOf(false) }
@@ -750,7 +765,9 @@ fun NavegacionApp(
                     pendientes = alertas + reportes
                 }
                 LaunchedEffect(Unit) { cargar() }
-                val todos = pendientes + pendMalla.filter { m -> pendientes.none { it.detalle.startsWith(m.alertaId.take(8)) } }.map {
+                val todos = pendientes + acuses.map {
+                    Pendiente("ACUSE", "Acuse de alerta", it.folio.ifBlank { it.idCortoAlerta } + " · por la malla", it.expiraEnMs)
+                } + pendMalla.filter { it.tipoElemento != "ACUSE" }.filter { m -> pendientes.none { it.detalle.startsWith(m.alertaId.take(8)) } }.map {
                     Pendiente(it.tipoElemento, tituloPendiente(it.tipoElemento), it.alertaId.take(14) + " · ${it.reintentos} reintentos", it.expiraEn)
                 }
                 PantallaConectividad(
@@ -766,6 +783,7 @@ fun NavegacionApp(
                             runCatching { modulo2.sincronizarAlertasEnCola() }
                             runCatching { app.reportes.sincronizarColaOffline() }
                             runCatching { app.identidad.sincronizarPendientes() }
+                            runCatching { AcusesOperador.sincronizar(context) }
                             cargar()
                             reintentando = false
                         }

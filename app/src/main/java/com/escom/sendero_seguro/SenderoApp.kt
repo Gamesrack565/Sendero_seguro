@@ -154,6 +154,12 @@ class SenderoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Push (RF-9): canal de avisos y, con sesión guardada, el token al día en el servidor.
+        com.escom.sendero_seguro.notificaciones.Notificaciones.crearCanal(this)
+        // A-14: acuses del operador hechos sin señal, en cuanto haya red.
+        com.escom.sendero_seguro.emergencias.AcusesOperador.cargar(this)
+        scope.launch { com.escom.sendero_seguro.emergencias.AcusesOperador.sincronizar(this@SenderoApp) }
+        scope.launch { com.escom.sendero_seguro.notificaciones.RegistroPush.registrar(this@SenderoApp) }
         ColaAlertaSyncWorker.programarInmediato(this)
         if (p12LocalHabilitado()) {
             SincronizarMapasWorker.programarInmediato(this)
@@ -183,6 +189,7 @@ class SenderoApp : Application() {
                         SincronizarMapasWorker.programarInmediato(this@SenderoApp)
                     }
                     scope.launch {
+                        runCatching { com.escom.sendero_seguro.emergencias.AcusesOperador.sincronizar(this@SenderoApp) }
                         runCatching { identidad.sincronizarPendientes() }
                             .onFailure { Log.w("SenderoApp", "No se pudo subir lo pendiente", it) }
                         if (prepararSesionPruebaLocal() == null) {

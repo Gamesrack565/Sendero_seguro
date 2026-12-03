@@ -17,6 +17,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import java.io.IOException
@@ -104,7 +105,25 @@ data class EventoTimelineAlertaDto(
     val detalle: JsonObject? = null
 )
 
+/** A-06: lo que se agrega a la alerta después de enviarla (`PATCH /alertas/{id}`). */
+@Serializable
+data class DesgloseRelatoDto(val que: String? = null, val donde: String? = null, val quien: String? = null, val cuando: String? = null)
+
+@Serializable
+data class SugerenciaIA1Dto(val tipoIncidenteId: Int, val confianza: Double, val aceptada: Boolean, val latenciaMs: Long? = null)
+
+@Serializable
+data class DescripcionAlertaDto(
+    val tipoIncidenteId: Int? = null,
+    val descripcion: String? = null,
+    val descripcionDetalle: DesgloseRelatoDto? = null,
+    val sugerencia: SugerenciaIA1Dto? = null,
+)
+
 interface EmergenciasApi {
+    @PATCH("alertas/{id}")
+    suspend fun describirAlerta(@Path("id") alertaId: String, @Body body: DescripcionAlertaDto): Response<JsonObject>
+
     @POST("alertas")
     suspend fun registrarAlerta(@Body body: AlertaNuevaDto): Response<AlertaRegistradaDto>
 
@@ -145,6 +164,9 @@ fun interface CanalServidorAlertas {
 
     suspend fun reenviarPendiente(payloadJson: String): ResultadoServidor =
         ResultadoServidor.Fallo(null, reintentar = true)
+
+    /** A-06: tipo y relato agregados después del envío. Mismo significado de resultados que las ubicaciones. */
+    suspend fun describir(alertaId: String, descripcion: DescripcionAlertaDto): ResultadoUbicaciones = ResultadoUbicaciones.REINTENTAR
 }
 
 /** Qué pasó al mandar un grupo de ubicaciones. */
@@ -177,6 +199,19 @@ class ServidorAlertasRetrofit(private val api: EmergenciasApi) : CanalServidorAl
             r.isSuccessful -> ResultadoUbicaciones.ENTREGADAS
             r.code() == 409 -> ResultadoUbicaciones.ALERTA_TERMINADA
             // 404: la alerta va en camino (malla o SMS) y todavía no llega; 401: sesión vencida; 5xx: el servidor falló.
+            r.code() == 404 || r.code() == 401 || r.code() >= 500 -> ResultadoUbicaciones.REINTENTAR
+            else -> ResultadoUbicaciones.DESCARTAR
+        }
+    } catch (_: IOException) {
+        ResultadoUbicaciones.REINTENTAR
+    }
+
+    override suspend fun describir(alertaId: String, descripcion: DescripcionAlertaDto): ResultadoUbicaciones = try {
+        val r = api.describirAlerta(alertaId, descripcion)
+        when {
+            r.isSuccessful -> ResultadoUbicaciones.ENTREGADAS
+            r.code() == 409 -> ResultadoUbicaciones.ALERTA_TERMINADA
+            // 404: la alerta todavía no llega al servidor (malla, SMS o cola); 401 y 5xx se arreglan reintentando.
             r.code() == 404 || r.code() == 401 || r.code() >= 500 -> ResultadoUbicaciones.REINTENTAR
             else -> ResultadoUbicaciones.DESCARTAR
         }

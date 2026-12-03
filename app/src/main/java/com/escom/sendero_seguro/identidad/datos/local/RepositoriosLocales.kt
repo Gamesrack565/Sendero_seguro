@@ -72,10 +72,11 @@ class RepositorioContactosRoom(
 /**
  * Deja la cancelación en cola_alerta para el despachador multicanal (Módulo 2/3).
  *
- * cola_alerta usa alerta_id como llave, así que hay una fila por alerta:
- *  - Si la alerta sigue en la cola y nunca salió por ningún canal (ultimo_canal nulo),
- *    basta con borrarla: el servidor nunca supo de ella.
- *  - En cualquier otro caso la fila se reemplaza por la CANCELACION.
+ * La cancelación tiene su propia fila (`<alertaId>:cancelacion`) para no pisar la alerta que sigue en la cola:
+ *  - Si la alerta está en la cola y nunca salió del teléfono (todos los canales fallaron), se borra junto con sus
+ *    ubicaciones: el servidor nunca supo de ella y no hay nada que cancelar.
+ *  - Si no, la alerta se queda en la cola y la cancelación va aparte. Al volver internet llegan las dos; mientras la
+ *    alerta no esté en el servidor, la cancelación se reintenta (responde «no existe») hasta que venza.
  *
  * El paquete va en JSON. El despachador debe cifrarlo y firmarlo antes de mandarlo por malla o SMS (RNF9).
  */
@@ -85,17 +86,21 @@ class ColaCancelacionesRoom(
 ) : ColaCancelaciones {
 
     override suspend fun encolar(solicitud: SolicitudCancelacion) {
-        val existente = dao.buscar(solicitud.alertaId)
-        if (existente != null && existente.tipoElemento == "ALERTA" && existente.ultimoCanal == null) {
+        val alerta = dao.buscar(solicitud.alertaId)
+        if (alerta != null && alerta.tipoElemento in TIPOS_ALERTA && alerta.ultimoCanal in SIN_SALIR) {
             dao.eliminar(solicitud.alertaId)
+            dao.listarPorTipo(TIPO_UBICACION)
+                .filter { runCatching { JSONObject(String(it.paquete, Charsets.UTF_8)).optString("alertaIdPadre") }.getOrNull() == solicitud.alertaId }
+                .forEach { dao.eliminar(it.alertaId) }
+            dao.eliminar(llave(solicitud.alertaId))
             return
         }
         val ahora = reloj()
         dao.reemplazar(
             ColaAlertaEntity(
-                alertaId = solicitud.alertaId,
+                alertaId = llave(solicitud.alertaId),
                 paquete = aJson(solicitud).toByteArray(Charsets.UTF_8),
-                tipoElemento = "CANCELACION",
+                tipoElemento = TIPO,
                 ultimoCanal = null,
                 reintentos = 0,
                 creadoEn = ahora,
@@ -106,11 +111,13 @@ class ColaCancelacionesRoom(
 
     override suspend fun pendientes(): List<SolicitudCancelacion> {
         dao.borrarVencidos(reloj())
-        return dao.listarPorTipo("CANCELACION").mapNotNull { deJson(String(it.paquete, Charsets.UTF_8)) }
+        return dao.listarPorTipo(TIPO).mapNotNull { deJson(String(it.paquete, Charsets.UTF_8)) }
     }
 
     override suspend fun quitar(alertaId: String) {
-        if (dao.buscar(alertaId)?.tipoElemento == "CANCELACION") dao.eliminar(alertaId)
+        dao.eliminar(llave(alertaId))
+        // Filas de versiones anteriores, que usaban el id de la alerta como llave.
+        if (dao.buscar(alertaId)?.tipoElemento == TIPO) dao.eliminar(alertaId)
     }
 
     private fun deJson(texto: String): SolicitudCancelacion? = runCatching {
@@ -139,5 +146,13 @@ class ColaCancelacionesRoom(
     companion object {
         /** Igual que una alerta en cola: 72 h (diccionario de cola_alerta). */
         const val VIGENCIA_MS = 72L * 60 * 60 * 1000
+        const val TIPO = "CANCELACION"
+        private const val TIPO_UBICACION = "TELEMETRIA"
+        /** ALERTA_SOS es como la guarda el Módulo 2 (GestorColaSincronizacion); ALERTA, versiones anteriores. */
+        private val TIPOS_ALERTA = setOf("ALERTA_SOS", "ALERTA")
+        /** La alerta se encoló porque fallaron internet, la malla y el SMS: no salió del teléfono. */
+        private val SIN_SALIR = setOf(null, "FALLO_TOTAL")
+
+        fun llave(alertaId: String) = "$alertaId:cancelacion"
     }
 }

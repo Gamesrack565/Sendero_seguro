@@ -24,6 +24,25 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"\"")
+
+        // Push (RF-9, A-13): los mismos recursos que generaría el plugin de Google Services, leídos de
+        // google-services.json. Con ellos Firebase se inicializa solo al abrir la app.
+        val googleServices = rootProject.file("app/google-services.json")
+        if (googleServices.isFile) {
+            @Suppress("UNCHECKED_CAST")
+            val gs = groovy.json.JsonSlurper().parse(googleServices) as Map<String, Any?>
+            val proyecto = gs["project_info"] as Map<String, Any?>
+            val cliente = (gs["client"] as List<Map<String, Any?>>).first {
+                ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == applicationId
+            }
+            val appId = (cliente["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] as String
+            val apiKey = ((cliente["api_key"] as List<Map<String, Any?>>).first())["current_key"] as String
+            resValue("string", "google_app_id", appId)
+            resValue("string", "google_api_key", apiKey)
+            resValue("string", "gcm_defaultSenderId", proyecto["project_number"] as String)
+            resValue("string", "project_id", proyecto["project_id"] as String)
+            (proyecto["storage_bucket"] as String?)?.let { resValue("string", "google_storage_bucket", it) }
+        }
     }
 
     // URL del backend (Ktor, Módulo 4):
@@ -71,6 +90,17 @@ android {
             }
         }
     }
+    // Un APK por tipo de procesador: cada teléfono baja solo sus bibliotecas nativas (MapLibre y Vosk pesan ~20 MB por
+    // tipo). arm64-v8a es el de casi todos los teléfonos actuales; x86_64 es el del emulador. El universal se conserva
+    // para quien no sepa cuál elegir, sin x86 de 32 bits ni MIPS, que ya no usa ningún teléfono.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -78,6 +108,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
     // Pruebas unitarias en la PC: las clases de Android (Log, Looper, Handler) responden vacío en vez de tronar.
     // Lo necesitan las pruebas del Módulo 2, que crean GestorMalla y GestorCaminataSegura fuera del teléfono.
@@ -87,6 +118,9 @@ android {
 }
 
 dependencies {
+    // --- Push con Firebase Cloud Messaging (RF-9, A-13)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -120,6 +154,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
