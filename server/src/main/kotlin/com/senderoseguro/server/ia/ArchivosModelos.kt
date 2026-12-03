@@ -82,7 +82,22 @@ data class ArchivoPrioridad(
     val motivos: List<String>,
     val pesos: List<Double>,
     val sesgo: Double,
-) : ArchivoModelo
+    /** Percentiles 0..100 de la puntuación del modelo en el entrenamiento (ver [puntaje]). */
+    val cuantiles: List<Double> = emptyList(),
+) : ArchivoModelo {
+    /**
+     * Prioridad 0–100: el percentil de la alerta entre todas (interpolado), no la probabilidad de «muy urgente», que
+     * se pega a 0 en casi todas. Igual que `percentil` de `ia/entrenar.py`.
+     */
+    fun puntaje(z: Double): Int {
+        if (cuantiles.size != 101) return Math.round(100 * ModeloTexto.sigmoide(z)).toInt()
+        if (z <= cuantiles.first()) return 0
+        if (z >= cuantiles.last()) return 100
+        val k = (0 until 100).last { cuantiles[it] <= z }
+        val ancho = cuantiles[k + 1] - cuantiles[k]
+        return kotlin.math.floor(k + (if (ancho > 0) (z - cuantiles[k]) / ancho else 0.0) + 0.5).toInt()
+    }
+}
 
 /** Los modelos que trae esta versión del servidor (los genera `ia/entrenar.py`). */
 class ArchivosModelos(

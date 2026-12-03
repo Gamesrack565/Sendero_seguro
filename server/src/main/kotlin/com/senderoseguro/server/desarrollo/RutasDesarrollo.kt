@@ -41,6 +41,7 @@ fun Route.rutasDesarrollo(
     enlaces: EnlacesServicio,
     tokens: EmisorTokens,
     sms: Proveedor,
+    prioridad: com.senderoseguro.server.ia.PrioridadIa4? = null,
 ) {
     route("/dev") {
         // Entrega un JWT de una cuenta de prueba, para probar las rutas con sesión sin esperar el login (Módulo 1).
@@ -63,6 +64,8 @@ fun Route.rutasDesarrollo(
             val peticion = if (texto.isBlank()) AlertaPrueba() else runCatching { json.decodeFromString<AlertaPrueba>(texto) }
                 .getOrElse { throw ApiException(HttpStatusCode.BadRequest, "VALIDACION", "Cuerpo inválido: ${it.message}") }
             val (alertaId, folio) = AlertasPrueba.crear(dataSource, peticion)
+            // IA-4 igual que en el registro real (P4), antes de despachar.
+            prioridad?.let { p -> dataSource.transaccion { p.calcular(it, alertaId) } }
             val respuesta = AlertaPruebaRespuesta.de(alertaId, folio, dispersion.despacharAhora(alertaId))
             // Para abrir en el navegador lo que vería la red de apoyo.
             call.respond(HttpStatusCode.Created, respuesta.copy(enlace = enlaces.tokenDeAlerta(alertaId)?.let { "/api/v1/enlace/$it" }))

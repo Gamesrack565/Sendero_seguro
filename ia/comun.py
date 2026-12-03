@@ -79,6 +79,23 @@ def coseno(a, b):
     return sum(x * b.get(i, 0.0) for i, x in a.items())
 
 
+def similitud(a, b):
+    """Coseno entre dos textos con todos sus rasgos (tf sublineal, norma L2, sin vocabulario ni idf).
+
+    Para duplicados (IA-3): el vocabulario de IA-1 deja fuera lugares y objetos, justo lo que dice si es el mismo hecho."""
+    def vec(t):
+        c = {}
+        for r in rasgos(t):
+            c[r] = c.get(r, 0) + 1
+        v = {k: 1.0 + math.log(n) for k, n in c.items()}
+        norma = math.sqrt(sum(x * x for x in v.values())) or 1.0
+        return {k: x / norma for k, x in v.items()}
+    va, vb = vec(a), vec(b)
+    if len(va) > len(vb):
+        va, vb = vb, va
+    return sum(x * vb.get(k, 0.0) for k, x in va.items())
+
+
 def sigmoide(z):
     return 1.0 / (1.0 + math.exp(-z))
 

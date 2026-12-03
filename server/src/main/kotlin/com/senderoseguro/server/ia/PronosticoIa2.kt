@@ -94,11 +94,11 @@ class PronosticoIa2(private val registro: RegistroModelos) {
             val nivel = when { riesgo >= m.umbralAlto -> "ALTO"; riesgo >= m.umbralMedio -> "MEDIO"; else -> "BAJO" }
             val motivos = aportes.filter { it.second > 0.05 }.sortedByDescending { it.second }.take(3).mapNotNull { (i, _) ->
                 when (m.rasgos[i]) {
-                    "w7" -> "${propios.count { it.en > desde7 }} reportes en la última semana"
-                    "w30" -> "$reportes30 reportes en 30 días"
-                    "w90_franja" -> "${propios.count { it.franja == f }} reportes en este horario (90 días)"
+                    "w7" -> "${reportes(propios.count { it.en > desde7 })} en la última semana"
+                    "w30" -> "${reportes(reportes30)} en 30 días"
+                    "w90_franja" -> "${reportes(propios.count { it.franja == f })} en este horario (90 días)"
                     "w30_vecinas" -> "Reportes en las calles de alrededor"
-                    "alertas30" -> "${a30.toInt()} alertas en 30 días"
+                    "alertas30" -> "${a30.toInt()} ${if (a30.toInt() == 1) "alerta" else "alertas"} en 30 días"
                     else -> if (m.rasgos[i].startsWith("franja_")) "Horario con más incidentes" else null
                 }
             }
@@ -124,3 +124,5 @@ class PronosticoIa2(private val registro: RegistroModelos) {
         fun valorTramo(nivel: String): Double = when (nivel) { "ALTO" -> 1.0; "MEDIO" -> 0.6; else -> 0.0 }
     }
 }
+
+private fun reportes(n: Int) = if (n == 1) "1 reporte" else "$n reportes"

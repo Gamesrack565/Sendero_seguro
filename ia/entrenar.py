@@ -19,6 +19,7 @@ vio, pero valen para datos parecidos a los sintéticos, no para el uso real.
 import datetime
 import json
 import os
+import math
 import random
 import sys
 
@@ -199,11 +200,9 @@ def entrenar_ia3(clasificador):
     f1_pe = f1_score(yp, pp >= 0.5)
     recall_pe = float(((pp >= 0.5) & (yp == 1)).sum() / max(1, yp.sum()))
 
-    # Duplicados: similitud de texto (TF-IDF de IA-1), distancia, horas y si es el mismo tipo.
-    comun.preparar(clasificador)
-
+    # Duplicados: similitud del texto (todos sus rasgos), distancia, horas y si es el mismo tipo.
     def rasgos_par(a, b, dist, horas, mismo):
-        cos = comun.coseno(comun.vector(clasificador, a), comun.vector(clasificador, b))
+        cos = comun.similitud(a, b)
         return [cos, dist / 400.0, horas / 72.0, float(mismo), cos * float(mismo)]
 
     pares = tx.generar_pares_duplicado(2500, semilla=23)
@@ -214,14 +213,20 @@ def entrenar_ia3(clasificador):
     pd_ = lr.predict_proba(Xdp)[:, 1]
     prec_dup = float(((pd_ >= 0.5) & (ydp == 1)).sum() / max(1, (pd_ >= 0.5).sum()))
     auc_dup = roc_auc_score(ydp, pd_)
+    # Comprobación: un texto que no tiene nada que ver, en el mismo punto, a la misma hora y del mismo tipo.
+    p_ajeno = lr.predict_proba(np.array([rasgos_par("me asaltaron en la parada y me quitaron el celular",
+                                                    "compren seguidores baratos en www.promo-ya.com", 0, 0, 1)]))[0, 1]
+    p_mismo = lr.predict_proba(np.array([rasgos_par("me asaltaron en la parada y me quitaron el celular",
+                                                    "en la parada me asaltaron, se llevaron mi celular", 30, 1, 1)]))[0, 1]
+    print(f"  Duplicados: texto ajeno en el mismo punto {p_ajeno:.2f}; mismo hecho contado distinto {p_mismo:.2f}")
+    assert p_ajeno < 0.5 < p_mismo, "El modelo de duplicados no distingue el texto"
     print(f"  Duplicados: precisión {prec_dup:.3f}, AUC {auc_dup:.3f}; datos personales: recall {recall_pe:.3f}, "
           f"F1 {f1_pe:.3f} (solo el modelo {solo_modelo_pe:.3f}); ofensivo o spam: F1 {f1_of:.3f} (solo el modelo {solo_modelo_of:.3f})")
-    clasificador.pop("_indice")
     modelo = {
         "codigo": "IA-3", "identificador": "moderacion-v2.0", "entrenadoEn": HOY, "datos": DATOS,
         "ejemplosEntrenamiento": len(filas) + len(pares),
         "ofensivo": ofensivo, "datosPersonales": personales, "patrones": PATRONES_IA3,
-        "duplicado": {"rasgos": ["coseno", "distancia_400m", "horas_72", "mismo_tipo", "coseno_mismo_tipo"],
+        "duplicado": {"rasgos": ["similitud", "distancia_400m", "horas_72", "mismo_tipo", "coseno_mismo_tipo"],
                       "pesos": [r4(w) for w in lr.coef_[0]], "sesgo": r4(lr.intercept_[0]),
                       "radioM": 400, "ventanaHoras": 72},
         "metricas": {"precisionDuplicados": r4(prec_dup), "aucDuplicados": r4(auc_dup),
@@ -231,12 +236,28 @@ def entrenar_ia3(clasificador):
     for f, a in list(zip(prueba, analisis))[:24]:
         casos.append({"texto": f[0], "ofensivo": a["ofensivo"][0], "datosPersonales": a["datosPersonales"][0],
                       "encontrados": a["datosPersonales"][1] + a["ofensivo"][1]})
+    casos_similitud = []
+    for a, b in [("me asaltaron en la parada y me quitaron el celular", "compren seguidores baratos en www.promo-ya.com"),
+                 ("me asaltaron en la parada y me quitaron el celular", "en la parada me asaltaron, se llevaron mi celular"),
+                 ("Un hombre me viene siguiendo desde el metro", "un señor con sudadera me sigue al salir del metro")]:
+        casos_similitud.append({"a": a, "b": b, "similitud": comun.similitud(a, b)})
     for m in (ofensivo, personales):
         m.pop("_indice", None)
-    return modelo, casos
+    return modelo, casos, casos_similitud
 
 
 # ---------------------------------------------------------------- IA-4
+
+def percentil(cuantiles, z):
+    """Posición de z entre los cuantiles (0–100), interpolada; igual que ArchivoPrioridad.puntaje en el servidor."""
+    if z <= cuantiles[0]:
+        return 0
+    if z >= cuantiles[-1]:
+        return 100
+    k = max(i for i in range(100) if cuantiles[i] <= z)
+    ancho = cuantiles[k + 1] - cuantiles[k]
+    return int(math.floor(k + ((z - cuantiles[k]) / ancho if ancho > 0 else 0) + 0.5))
+
 
 def entrenar_ia4():
     print("IA-4 Priorización de alertas")
@@ -253,17 +274,21 @@ def entrenar_ia4():
     catalogo = Xp[:, 0] * 4 + Xp[:, 1] * 3 + Xp[:, 2] * 2 + Xp[:, 3]
     rho, rho_cat = spearman(p, up), spearman(catalogo + np.random.default_rng(0).uniform(0, 0.01, len(catalogo)), up)
     print(f"  AUC {auc:.3f}; concordancia con la urgencia de referencia {rho:.3f} (solo catálogo: {rho_cat:.3f})")
+    # La prioridad que se muestra es el percentil de la alerta entre todas (0 = de las menos urgentes, 100 = la más):
+    # la probabilidad de «muy urgente» se pega a 0 en casi todas las demás y no sirve para ordenar ni para leerla.
+    z_ent = lr.decision_function(X)
+    cuantiles = [r4(v) for v in np.percentile(z_ent, range(101))]
     modelo = {
         "codigo": "IA-4", "identificador": "prioridad-v1.0", "entrenadoEn": HOY, "datos": DATOS,
         "ejemplosEntrenamiento": len(X),
         "rasgos": [r for r, _ in num.RASGOS_IA4], "motivos": [m for _, m in num.RASGOS_IA4],
-        "pesos": [r4(w) for w in lr.coef_[0]], "sesgo": r4(lr.intercept_[0]),
+        "pesos": [r4(w) for w in lr.coef_[0]], "sesgo": r4(lr.intercept_[0]), "cuantiles": cuantiles,
         "metricas": {"auc": r4(auc), "concordancia": r4(rho), "concordanciaSoloCatalogo": r4(rho_cat)},
     }
     casos = [{"rasgos": [r4(v) for v in Xp[i]], "prioridad": None} for i in range(12)]
     for c in casos:
         z = modelo["sesgo"] + sum(w * v for w, v in zip(modelo["pesos"], c["rasgos"]))
-        c["prioridad"] = round(100 * comun.sigmoide(z))
+        c["prioridad"] = percentil(cuantiles, z)
     return modelo, casos
 
 
@@ -278,7 +303,7 @@ def main():
         casos_ia1.append({"texto": t, "probabilidades": p})
     ia1.pop("_indice")
     ia2, casos_ia2 = entrenar_ia2()
-    ia3, casos_ia3 = entrenar_ia3(ia1)
+    ia3, casos_ia3, casos_similitud = entrenar_ia3(ia1)
     ia4, casos_ia4 = entrenar_ia4()
 
     print("Archivos")
@@ -287,7 +312,7 @@ def main():
     escribir(os.path.join(RECURSOS, "riesgo.json"), ia2)
     escribir(os.path.join(RECURSOS, "moderacion.json"), ia3)
     escribir(os.path.join(RECURSOS, "prioridad.json"), ia4)
-    casos = {"clasificador": casos_ia1, "riesgo": casos_ia2, "moderacion": casos_ia3, "prioridad": casos_ia4}
+    casos = {"clasificador": casos_ia1, "riesgo": casos_ia2, "moderacion": casos_ia3, "similitud": casos_similitud, "prioridad": casos_ia4}
     escribir(os.path.join(PRUEBAS_SERVIDOR, "casos.json"), casos)
     escribir(os.path.join(PRUEBAS_APP, "casos_clasificador.json"), casos_ia1)
 

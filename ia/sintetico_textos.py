@@ -409,18 +409,25 @@ def generar_pares_duplicado(n_eventos, semilla):
     tipos = [c for c in CODIGOS if c != "GENERICA"]
     filas = []
 
-    def relato(tipo, lugar, quien, objeto):
-        p = rnd.choice(entrenar_pl[tipo])
+    def relato(tipo, lugar, quien, objeto, plantilla=None):
+        p = plantilla or rnd.choice(entrenar_pl[tipo])
         t = p.format(lugar=lugar, quien=quien, objeto=objeto, arma=rnd.choice(ARMAS), cuando=rnd.choice(CUANDO))
+        # Quien reporta casi siempre dice dónde fue y, si se lo llevaron, qué.
+        if "{lugar}" not in p and rnd.random() < 0.8:
+            t += " en " + lugar
+        if "{objeto}" not in p and tipo == "ASALTO_ROBO" and rnd.random() < 0.7:
+            t += " se llevaron " + objeto
         return ruido(" ".join(t.split()), rnd, 0.6)
 
     for _ in range(n_eventos):
         tipo = rnd.choice(tipos)
         lugar, quien, objeto = rnd.choice(LUGARES), rnd.choice(QUIEN), rnd.choice(OBJETOS)
-        a = relato(tipo, lugar, quien, objeto)
-        # El mismo hecho, contado por otra persona.
+        plantilla = rnd.choice(entrenar_pl[tipo])
+        a = relato(tipo, lugar, quien, objeto, plantilla)
+        # El mismo hecho, contado por otra persona: con palabras parecidas o con otras, pero el mismo lugar y objeto.
         tipo_b = tipo if rnd.random() < 0.85 else rnd.choice(tipos)
-        b = relato(tipo_b, lugar, quien if rnd.random() < 0.7 else rnd.choice(QUIEN), objeto)
+        b = relato(tipo_b, lugar, quien if rnd.random() < 0.7 else rnd.choice(QUIEN), objeto,
+                   plantilla if tipo_b == tipo and rnd.random() < 0.4 else None)
         filas.append((a, b, abs(rnd.gauss(0, 60)), abs(rnd.gauss(0, 3)), int(tipo_b == tipo), 1))
         # Otro hecho cerca: del mismo tipo en otro lugar o momento, o de otro tipo.
         if rnd.random() < 0.5:
@@ -430,4 +437,14 @@ def generar_pares_duplicado(n_eventos, semilla):
             otro = rnd.choice([t for t in tipos if t != tipo])
             c = relato(otro, lugar if rnd.random() < 0.3 else rnd.choice(LUGARES), rnd.choice(QUIEN), rnd.choice(OBJETOS))
             filas.append((a, c, rnd.uniform(0, 400), rnd.uniform(0, 72), 0, 0))
+        # Casos difíciles: algo que no es el mismo hecho pero llegó en el mismo lugar y casi a la misma hora.
+        # Sin ellos el modelo aprende que «cerca y del mismo tipo» ya es duplicado, aunque el texto no se parezca.
+        if rnd.random() < 0.45:
+            otro = rnd.choice([t for t in tipos if t != tipo]) if rnd.random() < 0.5 else tipo
+            c = relato(otro, rnd.choice(LUGARES), rnd.choice(QUIEN), rnd.choice(OBJETOS))
+            filas.append((a, c, abs(rnd.gauss(0, 60)), abs(rnd.gauss(0, 3)), int(otro == tipo), 0))
+        if rnd.random() < 0.35:
+            basura = rnd.choice(SPAM + OFENSIVOS).format(producto=rnd.choice(PRODUCTOS), usuario=rnd.choice(USUARIOS),
+                                                      insulto=rnd.choice(INSULTOS))
+            filas.append((a, basura, abs(rnd.gauss(0, 60)), abs(rnd.gauss(0, 3)), int(rnd.random() < 0.6), 0))
     return filas

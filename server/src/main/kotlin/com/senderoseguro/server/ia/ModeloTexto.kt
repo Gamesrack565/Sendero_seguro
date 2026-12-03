@@ -92,6 +92,22 @@ class ModeloTexto(datos: DatosModeloTexto) {
             return chico.entries.sumOf { (i, x) -> x * (grande[i] ?: 0.0) }
         }
 
+        /**
+         * Coseno entre dos textos con todos sus rasgos (tf sublineal y norma L2, sin vocabulario): para duplicados de
+         * IA-3, porque el vocabulario de IA-1 deja fuera los lugares y objetos. Igual que `similitud` de `ia/comun.py`.
+         */
+        fun similitud(a: String, b: String): Double {
+            fun vec(t: String): Map<String, Double> {
+                val v = rasgos(t).groupingBy { it }.eachCount().mapValues { 1.0 + ln(it.value.toDouble()) }
+                val n = sqrt(v.values.sumOf { it * it }).takeIf { it > 0 } ?: 1.0
+                return v.mapValues { it.value / n }
+            }
+            val x = vec(a)
+            val y = vec(b)
+            val (chico, grande) = if (x.size <= y.size) x to y else y to x
+            return chico.entries.sumOf { (k, v) -> v * (grande[k] ?: 0.0) }
+        }
+
         fun sigmoide(z: Double): Double = 1.0 / (1.0 + exp(-z))
     }
 }

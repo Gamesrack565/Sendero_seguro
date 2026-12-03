@@ -23,8 +23,8 @@ import kotlin.math.cos
  * cercano, de que traiga datos personales y de que sea ofensivo o spam. Solo sugiere: nunca publica ni rechaza.
  *
  * Datos personales y ofensivo: la mayor probabilidad entre el modelo de texto y los patrones (teléfonos, correos,
- * placas, CURP, nombres comunes, groserías, enlaces). Duplicado: regresión sobre la similitud del texto (TF-IDF de
- * IA-1), la distancia, las horas entre ambos y si son del mismo tipo, contra los reportes a [ModeloDuplicado.radioM]
+ * placas, CURP, nombres comunes, groserías, enlaces). Duplicado: regresión sobre la similitud del texto (todas sus
+ * palabras y trozos), la distancia, las horas entre ambos y si son del mismo tipo, contra los reportes a [ModeloDuplicado.radioM]
  * metros y [ModeloDuplicado.ventanaHoras] horas.
  */
 class ModeracionIa3(private val dataSource: DataSource, private val registro: RegistroModelos) {
@@ -32,7 +32,6 @@ class ModeracionIa3(private val dataSource: DataSource, private val registro: Re
     private val archivo = registro.archivos.moderacion
     private val ofensivo = ModeloTexto(archivo.ofensivo)
     private val personales = ModeloTexto(archivo.datosPersonales)
-    private val similitud = ModeloTexto(registro.archivos.clasificador.texto())
     private val patronesPersonales = archivo.patrones.datosPersonales.map { Triple(it.nombre, Regex(it.regex), it.probabilidad) }
     private val patronesOfensivo = archivo.patrones.ofensivo.map { Triple(it.nombre, Regex(it.regex), it.probabilidad) }
 
@@ -91,12 +90,11 @@ class ModeracionIa3(private val dataSource: DataSource, private val registro: Re
                     reporteId, r.p.lat - dLat, r.p.lat + dLat, r.p.lon - dLon, r.p.lon + dLon,
                     r.en.minus(Duration.ofHours(d.ventanaHoras.toLong())), r.en.plus(Duration.ofHours(d.ventanaHoras.toLong())),
                 ) { Fila(it.uuid("id"), it.getString("folio"), it.getString("descripcion"), Geo.Punto(it.getDouble("lat"), it.getDouble("lon")), it.instante("recibido_en")!!, it.getInt("tipo_incidente_id")) }
-                val vr = similitud.vector(r.texto)
                 var mejor: Pair<Fila, Double>? = null
                 for (v in vecinos) {
                     val dist = Geo.distanciaM(r.p, v.p)
                     if (dist > d.radioM) continue
-                    val p = probDuplicado(ModeloTexto.coseno(vr, similitud.vector(v.texto)), dist, abs(Duration.between(v.en, r.en).toMinutes()) / 60.0, r.tipo == v.tipo)
+                    val p = probDuplicado(ModeloTexto.similitud(r.texto, v.texto), dist, abs(Duration.between(v.en, r.en).toMinutes()) / 60.0, r.tipo == v.tipo)
                     if (mejor == null || p > mejor.second) mejor = v to p
                 }
                 val (pers, ofe) = analizarTexto(r.texto)

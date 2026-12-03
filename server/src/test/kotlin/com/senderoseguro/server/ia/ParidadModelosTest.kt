@@ -61,6 +61,16 @@ class ParidadModelosTest {
             cerca(o["ofensivo"]!!.jsonPrimitive.double, ofe.probabilidad, "ofensivo de «$texto»")
             assertEquals(o["encontrados"]!!.jsonArray.map { it.jsonPrimitive.content }, pers.encontrados + ofe.encontrados, texto)
         }
+        for (c in casos["similitud"]!!.jsonArray) {
+            val o = c.jsonObject
+            val a = o["a"]!!.jsonPrimitive.content
+            val b = o["b"]!!.jsonPrimitive.content
+            cerca(o["similitud"]!!.jsonPrimitive.double, ModeloTexto.similitud(a, b), "similitud de «$a» y «$b»")
+        }
+        // Un texto que no tiene que ver, en el mismo punto y a la misma hora, no es duplicado; el mismo hecho sí.
+        val robo = "me asaltaron en la parada y me quitaron el celular"
+        assertTrue(ia3.probDuplicado(ModeloTexto.similitud(robo, "compren seguidores baratos en www.promo-ya.com"), 0.0, 0.0, true) < 0.5)
+        assertTrue(ia3.probDuplicado(ModeloTexto.similitud(robo, "en la parada me asaltaron, se llevaron mi celular"), 30.0, 1.0, true) > 0.5)
         val (pers, _) = ia3.analizarTexto("El que me robó se llama Juan Pérez, su número es 55 1234 5678")
         assertTrue("teléfono" in pers.encontrados && "nombre" in pers.encontrados, pers.encontrados.toString())
     }
@@ -76,7 +86,7 @@ class ParidadModelosTest {
         assertEquals(19, p.rasgos.size)
         for (c in casos["prioridad"]!!.jsonArray) {
             val x = c.jsonObject["rasgos"]!!.jsonArray.map { it.jsonPrimitive.double }
-            val prioridad = Math.round(100 * ModeloTexto.sigmoide(p.sesgo + x.indices.sumOf { p.pesos[it] * x[it] })).toInt()
+            val prioridad = p.puntaje(p.sesgo + x.indices.sumOf { p.pesos[it] * x[it] })
             assertEquals(c.jsonObject["prioridad"]!!.jsonPrimitive.int, prioridad)
         }
     }

@@ -244,7 +244,7 @@ fun Application.module() {
             rutasHistorial(Historial(baseDatos.dataSource))
             val estadisticas = Estadisticas(baseDatos.dataSource)
             rutasEstadisticas(estadisticas, Exportacion(baseDatos.dataSource, estadisticas))
-            if (modoDesarrollo) rutasDesarrollo(baseDatos.dataSource, dispersion, escalamiento, enlaces, tokens, sms)
+            if (modoDesarrollo) rutasDesarrollo(baseDatos.dataSource, dispersion, escalamiento, enlaces, tokens, sms, ia4)
         }
     }
 }

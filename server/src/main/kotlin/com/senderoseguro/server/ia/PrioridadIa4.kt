@@ -123,7 +123,8 @@ class PrioridadIa4(private val registro: RegistroModelos) {
         )
         check(x.size == m.pesos.size) { "prioridad.json no tiene los rasgos que arma el servidor" }
         val aportes = x.indices.map { it to m.pesos[it] * x[it] }
-        val p = ModeloTexto.sigmoide(m.sesgo + aportes.sumOf { it.second })
+        val z = m.sesgo + aportes.sumOf { it.second }
+        val p = ModeloTexto.sigmoide(z)
         val motivos = aportes.filter { it.second > 0.3 }.sortedByDescending { it.second }.take(4).map { (i, _) ->
             when (m.rasgos[i]) {
                 "riesgo_zona" -> "Zona con riesgo ${nivelZona?.lowercase() ?: "pronosticado"} en este horario (IA-2)"
@@ -132,7 +133,7 @@ class PrioridadIa4(private val registro: RegistroModelos) {
                 else -> m.motivos[i]
             }
         }
-        return Resultado(Math.round(p * 100).toInt().coerceIn(0, 100), motivos, ((System.nanoTime() - inicio) / 1_000_000).toInt())
+        return Resultado(m.puntaje(z).coerceIn(0, 100), motivos, ((System.nanoTime() - inicio) / 1_000_000).toInt())
     }
 
     private data class Datos(
