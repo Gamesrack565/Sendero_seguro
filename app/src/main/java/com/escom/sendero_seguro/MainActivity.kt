@@ -56,6 +56,8 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         (application as SenderoApp).emergencias.uiVisible = true
+        // Con la app cerrada Android muestra el push sin pasar por ServicioPush: al volver se revisa el estado.
+        (application as SenderoApp).emergencias.alCambiarEstadoEnServidor()
     }
 
     override fun onPause() {

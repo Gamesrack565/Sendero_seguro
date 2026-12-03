@@ -48,6 +48,9 @@ class ModuloEmergencias(
 ) {
 
     companion object {
+        /** Estados en los que la alerta terminó: el teléfono deja de compartir la ubicación. */
+        private val ESTADOS_FINALES = setOf(EstadoAlertaE01.CERRADA, EstadoAlertaE01.CANCELADA, EstadoAlertaE01.EXPIRADA)
+
         private const val TAG = "MODULO2_MOTOR_P4_P6"
         private const val UBICACIONES_POR_ENVIO = 100
 
@@ -463,6 +466,8 @@ class ModuloEmergencias(
                             pendientes.forEach {
                                 colaOffline.marcarSincronizadoYEliminar(it.first.alertaId, esAlerta = true)
                             }
+                            // El servidor ya no recibe ubicaciones: se cerró, se canceló o venció.
+                            alCambiarEstadoEnServidor(alertaIdPadre)
                             break
                         }
                         ResultadoUbicaciones.REINTENTAR -> {
@@ -874,7 +879,20 @@ class ModuloEmergencias(
             totalContactos = total,
             circuloNotificado = null
         )
-        if (estadoFinal == EstadoAlertaE01.CERRADA || estadoFinal == EstadoAlertaE01.CANCELADA) desactivarAlertaEmergencia()
+        if (estadoFinal in ESTADOS_FINALES) desactivarAlertaEmergencia()
+    }
+
+    /**
+     * El servidor avisó por push que cambió una alerta propia (acuse, atención, cierre…) o la app volvió a primer
+     * plano: se trae su estado para que la alerta no siga activa en el teléfono cuando ya se cerró (CU-22, RF-9).
+     */
+    fun alCambiarEstadoEnServidor(alertaId: String? = null) {
+        val activa = _alertaActiva.value?.takeIf { it.activa } ?: return
+        if (alertaId != null && alertaId != activa.idAlerta) return
+        moduloScope.launch {
+            runCatching { actualizarSeguimientoDesdeServidor() }
+                .onFailure { Log.w(TAG, "No se pudo traer el estado de la alerta ${activa.idAlerta}", it) }
+        }
     }
 
     /** A-08: id de la alerta activa o, durante la cuenta regresiva, el que tendrá al enviarse. */

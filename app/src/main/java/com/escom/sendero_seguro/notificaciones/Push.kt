@@ -102,6 +102,10 @@ class ServicioPush : FirebaseMessagingService() {
         val titulo = mensaje.notification?.title ?: mensaje.data["titulo"] ?: "Sendero Seguro"
         val texto = mensaje.notification?.body ?: mensaje.data["texto"] ?: ""
         Notificaciones.mostrar(applicationContext, titulo, texto, mensaje.data)
+        // Aviso sobre una alerta propia (no de la red de apoyo): se actualiza su estado en el teléfono.
+        if (mensaje.data["tipo"] != "RED_APOYO") {
+            (applicationContext as? SenderoApp)?.emergencias?.alCambiarEstadoEnServidor(mensaje.data["alertaId"])
+        }
     }
 }
 
