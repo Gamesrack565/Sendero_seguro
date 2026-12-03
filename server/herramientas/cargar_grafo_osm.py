@@ -9,6 +9,7 @@ Uso:
     python3 server/herramientas/cargar_grafo_osm.py --api http://localhost:8080/api/v1 --usuario 5510000003
     python3 server/herramientas/cargar_grafo_osm.py --api https://<host de Azure>/api/v1 --usuario <admin>
     python3 server/herramientas/cargar_grafo_osm.py --solo-descargar grafo.json    (sin subir nada)
+    python3 server/herramientas/cargar_grafo_osm.py --desde-archivo grafo.json --api … --usuario …   (sin Overpass)
 
 La contraseña se pide en la terminal (o se toma de SENDERO_CONTRASENA). Solo usa la biblioteca estándar de Python.
 """
@@ -112,14 +113,19 @@ def main():
     p.add_argument("--api", help="Base de la API, por ejemplo http://localhost:8080/api/v1")
     p.add_argument("--usuario", help="Teléfono o matrícula de una cuenta de Administrador")
     p.add_argument("--solo-descargar", metavar="ARCHIVO", help="Guarda el grafo en un archivo y no sube nada")
+    p.add_argument("--desde-archivo", metavar="ARCHIVO", help="Sube un grafo ya descargado (si Overpass está saturado)")
     a = p.parse_args()
     if not a.solo_descargar and not (a.api and a.usuario):
         p.error("Indica --api y --usuario, o --solo-descargar")
 
-    s, o, n, e = CAJA_APP
-    caja = (s - MARGEN, o - MARGEN, n + MARGEN, e + MARGEN)
-    print(f"Descargando de OpenStreetMap la caja {caja}…")
-    grafo = armar_grafo(descargar(caja))
+    if a.desde_archivo:
+        with open(a.desde_archivo, encoding="utf-8") as f:
+            grafo = json.load(f)
+    else:
+        s, o, n, e = CAJA_APP
+        caja = (s - MARGEN, o - MARGEN, n + MARGEN, e + MARGEN)
+        print(f"Descargando de OpenStreetMap la caja {caja}…")
+        grafo = armar_grafo(descargar(caja))
     print(f"Grafo: {len(grafo['nodos'])} nodos y {len(grafo['aristas'])} tramos")
     if not grafo["aristas"]:
         sys.exit("OpenStreetMap no devolvió vías; no se sube nada.")
