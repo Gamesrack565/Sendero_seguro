@@ -252,6 +252,37 @@ paths:
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [Alertas]
+      summary: Agrega el relato y el tipo a una alerta ya enviada (A-06, CU-13)
+      description: |
+        La alerta sale como genérica para no retrasar el envío; después la persona agrega el relato, elige el tipo
+        y, si IA-1 sugirió uno, se guarda su decisión en `retroalimentacion_ia`. Solo quien envió la alerta y mientras
+        sigue activa. Lo que no viene en el cuerpo no cambia; hay que mandar al menos `tipoIncidenteId`,
+        `descripcion` o `descripcionDetalle`. `{id}` es el UUID que generó el teléfono. El tipo debe ser de alerta
+        (`ALERTA` o `AMBOS`) en la versión del catálogo de la alerta o en la publicada.
+      x-proceso: P4
+      parameters:
+        - $ref: '#/components/parameters/IdAlerta'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DescripcionAlerta' }
+      responses:
+        '200':
+          description: Alerta con su tipo y relato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertaDescrita' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: La alerta ya terminó (ATENDIDA, CERRADA, CANCELADA o EXPIRADA)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /alertas/{id}/ubicaciones:
     post:
@@ -2179,6 +2210,38 @@ components:
             - $ref: '#/components/schemas/Ubicacion'
             - type: 'null'
 
+    DescripcionAlerta:
+      type: object
+      description: Cuerpo de `PATCH /alertas/{id}` (A-06). Todo es opcional, pero debe venir al menos uno de los tres primeros.
+      properties:
+        tipoIncidenteId: { type: integer, description: 'Tipo que eligió la persona (`tipo_incidente.id`)' }
+        descripcion: { type: string, maxLength: 500, description: Relato transcrito o escrito }
+        descripcionDetalle:
+          type: object
+          description: Qué, dónde, quién y cuándo que extrajo IA-1 (`alerta.descripcion_detalle`)
+          properties:
+            que: { type: string, maxLength: 200 }
+            donde: { type: string, maxLength: 200 }
+            quien: { type: string, maxLength: 200 }
+            cuando: { type: string, maxLength: 200 }
+        sugerencia:
+          type: object
+          description: Lo que sugirió IA-1 en el teléfono; se guarda en `retroalimentacion_ia` con la decisión de la persona
+          required: [tipoIncidenteId, confianza, aceptada]
+          properties:
+            tipoIncidenteId: { type: integer }
+            confianza: { type: number, minimum: 0, maximum: 1 }
+            aceptada: { type: boolean, description: Si la persona usó el tipo sugerido }
+            latenciaMs: { type: integer, description: Lo que tardó IA-1 en el teléfono }
+    AlertaDescrita:
+      type: object
+      required: [id, folio, tipoIncidenteId, tipoIncidente]
+      properties:
+        id: { type: string, format: uuid, description: Id de la alerta en el servidor }
+        folio: { type: string, example: ALR-2026-000084 }
+        tipoIncidenteId: { type: integer }
+        tipoIncidente: { type: string, example: Persona sospechosa siguiéndome }
+        descripcion: { type: [string, 'null'] }
     AlertaDetalle:
       allOf:
         - $ref: '#/components/schemas/AlertaResumen'
