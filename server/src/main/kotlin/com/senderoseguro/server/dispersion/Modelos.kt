@@ -62,6 +62,11 @@ data class AlertaResumen(
     val nivelEscalamiento: Int,
     val sinAcuse: Boolean,
     val ultimaUbicacion: UbicacionJson? = null,
+    /** IA-4 si el modelo calculó la prioridad; CATALOGO si es la del catálogo (respaldo). */
+    val prioridadFuente: String = "CATALOGO",
+    /** La prioridad del catálogo (1 = máxima), la que se usa si IA-4 no responde. */
+    val prioridadCatalogo: Int? = null,
+    val prioridadMotivos: List<String> = emptyList(),
 )
 
 /**
@@ -113,6 +118,7 @@ data class AlertaDetalle(
     val detonador: String,
     val nivelBateria: Int? = null,
     val coaccionDetectada: Boolean? = null,
+    val prioridadFuente: String = "CATALOGO",
     val prioridadMotivos: List<String> = emptyList(),
     val asignaciones: List<AsignacionJson> = emptyList(),
     val registradaEn: String,

@@ -1,5 +1,11 @@
 package com.senderoseguro.server
 
+import com.senderoseguro.server.ia.ClasificacionIa1
+import com.senderoseguro.server.ia.ModeracionIa3
+import com.senderoseguro.server.ia.PrioridadIa4
+import com.senderoseguro.server.ia.PronosticoIa2
+import com.senderoseguro.server.ia.RegistroModelos
+import com.senderoseguro.server.ia.rutasIa
 import com.senderoseguro.server.administracion.AdministracionServicio
 import com.senderoseguro.server.administracion.rutasAdministracion
 import com.senderoseguro.server.alertas.DescripcionAlerta
@@ -114,6 +120,12 @@ fun Application.module() {
         urlWebSocket = config.property("enlace.urlWebSocket").getString(),
     )
     val dispersion = DispersionServicio(baseDatos.dataSource, scope = this, enlaces)
+    // Modelos de IA (IA-1 a IA-4): vienen en resources/ia y se dan de alta en modelo_ia al arrancar. Si algo falla,
+    // cada función usa su respaldo (reglas, catálogo o histórico).
+    val modelosIa = RegistroModelos(baseDatos.dataSource)
+    runCatching { modelosIa.sincronizar() }.onFailure { log.error("No se pudieron dar de alta los modelos de IA", it) }
+    val ia1 = ClasificacionIa1(modelosIa)
+    val ia4 = PrioridadIa4(modelosIa)
     val escalamiento = EscalamientoServicio(baseDatos.dataSource)
     val revision = environment.config.property("dispersion.revisionSeg").getString().toInt().seconds
     iniciarTemporizador(scope = this, cada = revision, dispersion, escalamiento)
@@ -125,7 +137,7 @@ fun Application.module() {
     // Cuentas y sesiones (P1 del Módulo 1). Cada petición con token revisa que su sesión siga viva.
     val cuentas = CuentasServicio(baseDatos.dataSource, tokens, config.property("jwt.sesionDias").getString().toInt().days)
     val redApoyo = RedApoyoServicio(baseDatos.dataSource)
-    val cancelacion = CancelacionServicio(baseDatos.dataSource, dispersion)
+    val cancelacion = CancelacionServicio(baseDatos.dataSource, dispersion, ia4)
     val urlPublica = config.property("pasarela.urlPublica").getString().trimEnd('/')
     val politicaAvisos = EnvioAvisos.Politica(
         maxReintentos = config.property("avisos.maxReintentos").getString().toInt(),
@@ -144,9 +156,9 @@ fun Application.module() {
     )
     envioAvisos.iniciar(scope = this, cada = config.property("avisos.revisionMs").getString().toLong().milliseconds)
     // P4: registro de alertas. El mismo registro atiende POST /alertas, las ALERTA de /sync/lote y los SMS de la pasarela.
-    val registroAlertas = RegistroAlertas(baseDatos.dataSource, dispersion)
+    val registroAlertas = RegistroAlertas(baseDatos.dataSource, dispersion, ia4)
     val ubicacionesAlerta = UbicacionesAlerta(baseDatos.dataSource)
-    val descripcionAlerta = DescripcionAlerta(baseDatos.dataSource)
+    val descripcionAlerta = DescripcionAlerta(baseDatos.dataSource, ia1, ia4)
     val recepcionSms = RecepcionSms(baseDatos.dataSource, dispersion, registroAlertas.registroSms)
     // Manejadores de /sync/lote: cada módulo registra el de su tipo. Un tipo sin manejador saldría RECHAZADO temporal.
     val manejadoresSync = mutableMapOf<TipoSync, ManejadorSync>()
@@ -159,7 +171,7 @@ fun Application.module() {
     manejadoresSync[TipoSync.CHECKIN] = trayectos.manejadorCheckin
     // Módulo 3 en el servidor: reportes, moderación, feed, mapa de calor, ruta segura y mapas offline.
     val catalogo = CatalogoServicio(baseDatos.dataSource)
-    val mapaCalor = MapaCalorServicio(baseDatos.dataSource)
+    val mapaCalor = MapaCalorServicio(baseDatos.dataSource, PronosticoIa2(modelosIa))
     mapaCalor.iniciar(scope = this, cada = config.property("mapaCalor.revisionHoras").getString().toInt().hours)
     val autoPublicarConfigurado = config.property("reportes.autoPublicar").getString().toBooleanStrictOrNull()
         ?: error("reportes.autoPublicar debe ser true o false")
@@ -168,6 +180,8 @@ fun Application.module() {
         AutorProtegido(config.property("reportes.llaveAutor").getString()),
         alCambiarPublicados = { mapaCalor.pedirRecalculo(this) },
         publicarAutomaticamente = modoDesarrollo && autoPublicarConfigurado,
+        ia1 = ia1,
+        ia3 = ModeracionIa3(baseDatos.dataSource, modelosIa),
     )
     manejadoresSync[TipoSync.REPORTE] = reportes.manejadorSync
     val comunidad = Comunidad(
@@ -225,6 +239,7 @@ fun Application.module() {
             if (llavePruebaSms.isNotEmpty()) rutasPruebaSms(sms, llavePruebaSms)
             rutasSync(Sincronizacion(baseDatos.dataSource, dispersion, manejadoresSync))
             rutasBitacora(baseDatos.dataSource)
+            rutasIa(modelosIa, baseDatos.dataSource)
             rutasLineaDeTiempo(LineaDeTiempo(baseDatos.dataSource, consulta))
             rutasHistorial(Historial(baseDatos.dataSource))
             val estadisticas = Estadisticas(baseDatos.dataSource)

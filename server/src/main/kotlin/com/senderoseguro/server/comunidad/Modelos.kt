@@ -68,6 +68,26 @@ data class ReporteModeracion(
     val tipoSugeridoId: Int? = null,
     val confianzaSugerencia: Double? = null,
     val decisiones: List<Decision> = emptyList(),
+    /** Lo que sugirió IA-3 al recibirlo (W-05). Nulo si el modelo estaba inactivo o falló. */
+    val analisisIa: AnalisisIa? = null,
+)
+
+/** IA-3 sobre un reporte. Las probabilidades van de 0 a 1; el modelo nunca publica ni rechaza. */
+@Serializable
+data class AnalisisIa(
+    val modelo: String,
+    val probDuplicado: Double,
+    val duplicadoDeId: String? = null,
+    val duplicadoDeFolio: String? = null,
+    val probDatosPersonales: Double,
+    val datosPersonales: List<String> = emptyList(),
+    val fragmentoDatosPersonales: String? = null,
+    val probOfensivo: Double,
+    val ofensivo: List<String> = emptyList(),
+    val fragmentoOfensivo: String? = null,
+    val sugerencia: String? = null,
+    val latenciaMs: Int? = null,
+    val analizadoEn: String,
 )
 
 @Serializable

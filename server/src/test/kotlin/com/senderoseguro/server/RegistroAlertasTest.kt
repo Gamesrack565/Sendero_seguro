@@ -173,11 +173,13 @@ class RegistroAlertasTest : PruebaConBaseDatos() {
         assertEquals("Salida de ESCOM", texto("SELECT descripcion_detalle->>'donde' FROM alerta WHERE id = ?", id))
         assertEquals(sospechosa, numero("SELECT tipo_sugerido_id FROM alerta WHERE id = ?", id))
         assertEquals("0.82", texto("SELECT confianza_sugerencia::text FROM alerta WHERE id = ?", id))
-        // La persona corrigió la sugerencia: queda como no aceptada, con su decisión, lista para reentrenar IA-1.
+        // La persona corrigió la sugerencia: queda como no aceptada y con su decisión. Sirve para reentrenar IA-1 solo
+        // si la persona dio su consentimiento («usar mis reportes para mejorar la IA»).
         assertEquals(1, numero(
-            """SELECT count(*) FROM retroalimentacion_ia r JOIN modelo_ia m ON m.id = r.modelo_id
+            """SELECT count(*) FROM retroalimentacion_ia r JOIN modelo_ia m ON m.id = r.modelo_id JOIN alerta a ON a.id = r.alerta_id
+               JOIN usuario u ON u.id = a.usuario_id
                WHERE r.alerta_id = ? AND m.codigo = 'IA-1' AND r.sugerencia_tipo_id = ? AND r.decision_tipo_id = ?
-                 AND NOT r.aceptada AND r.apta_entrenamiento AND r.latencia_ms = 40""",
+                 AND NOT r.aceptada AND r.apta_entrenamiento = u.acepta_entrenamiento_ia AND r.latencia_ms = 40""",
             id, sospechosa, asalto,
         ))
     }

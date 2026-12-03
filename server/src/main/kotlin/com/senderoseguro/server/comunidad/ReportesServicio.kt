@@ -16,6 +16,9 @@ import com.senderoseguro.server.sincronizacion.ManejadorSync
 import com.senderoseguro.server.sincronizacion.ResultadoManejo
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
@@ -52,6 +55,8 @@ class ReportesServicio(
     private val autor: AutorProtegido,
     private val alCambiarPublicados: () -> Unit = {},
     private val publicarAutomaticamente: Boolean = false,
+    private val ia1: com.senderoseguro.server.ia.ClasificacionIa1? = null,
+    private val ia3: com.senderoseguro.server.ia.ModeracionIa3? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val logger = Logger.getLogger(ReportesServicio::class.java.name)
@@ -120,21 +125,31 @@ class ReportesServicio(
             e.tipoIncidenteId, e.versionCatalogoId, e.versionCatalogoId,
         ) { it.getInt(1) to it.getInt(2) }
             ?: throw errorValidacion(mapOf("tipoIncidenteId" to "El tipo no existe o no aplica a reportes"))
-        val sugerido = e.tipoSugeridoId?.takeIf { s ->
+        val sugeridoTelefono = e.tipoSugeridoId?.takeIf { s ->
             e.confianzaSugerencia != null && conn.consultarUno("SELECT 1 FROM tipo_incidente WHERE id = ?", s) { true } == true
         }
+        // IA-1: si el teléfono no mandó sugerencia, la calcula el servidor con el mismo modelo.
+        val delServidor = if (sugeridoTelefono == null) ia1?.sugerir(descripcion)?.let { s ->
+            com.senderoseguro.server.ia.ClasificacionIa1.tipoId(conn, s.codigo)?.let { it to s }
+        } else null
+        val sugerido = sugeridoTelefono ?: delServidor?.first
+        val confianzaSugerida = if (sugeridoTelefono != null) e.confianzaSugerencia else delServidor?.second?.confianza
 
         val folio = conn.consultarUno(
             """INSERT INTO reporte (id, tipo_incidente_id, version_catalogo_id, tipo_sugerido_id, confianza_sugerencia, descripcion,
                                     latitud, longitud, precision_m, es_anonimo, autor_id, autor_cifrado, clave_version, estado, creado_en)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?) RETURNING folio""",
-            id, tipoId.toShort(), versionId, sugerido?.toShort(), e.confianzaSugerencia?.takeIf { sugerido != null }, descripcion,
+            id, tipoId.toShort(), versionId, sugerido?.toShort(), confianzaSugerida?.takeIf { sugerido != null }, descripcion,
             e.latitud, e.longitud, e.precisionM, e.esAnonimo,
             if (e.esAnonimo) null else usuarioId,
             if (e.esAnonimo) autor.cifrar(usuarioId) else null,
             if (e.esAnonimo) autor.version else null,
             minOf(creadoEn!!, Instant.now()),
         ) { it.getString("folio") }!!
+        if (sugerido != null && confianzaSugerida != null) {
+            val apta = conn.consultarUno("SELECT acepta_entrenamiento_ia FROM usuario WHERE id = ?", usuarioId) { it.getBoolean(1) } ?: false
+            ia1?.registrarReporte(conn, id!!, sugerido, confianzaSugerida, tipoId, delServidor?.second?.latenciaMs, apta)
+        }
         e.evidencias.forEach { ev ->
             conn.ejecutar(
                 """INSERT INTO evidencia (reporte_id, url_objeto, mime, tamano_bytes, hash_sha256) VALUES (?, ?, ?, ?, ?)
@@ -161,6 +176,8 @@ class ReportesServicio(
                 },
             )
         }
+        // IA-3: duplicados, datos personales y lenguaje ofensivo. Solo sugiere al Administrador.
+        ia3?.analizar(conn, id!!)
         // La bitácora no guarda quién levantó un reporte anónimo.
         Bitacora.registrar(conn, "LEVANTAR_REPORTE", if (e.esAnonimo) null else usuarioId, "reporte", id.toString(),
             buildJsonObject { put("folio", folio); put("anonimo", e.esAnonimo); put("evidencias", e.evidencias.size) }, if (e.esAnonimo) null else ip)
@@ -402,6 +419,26 @@ class ReportesServicio(
                LEFT JOIN reporte u ON u.id = d.unido_a_id WHERE d.reporte_id = ? ORDER BY d.decidido_en""",
             id,
         ) { Decision(it.getString(1), it.getString(2), it.instante("decidido_en").toString(), it.getString(4)) }
+        val analisis = conn.consultarUno(
+            """SELECT m.identificador, a.prob_duplicado::double precision AS dup, a.duplicado_de_id, d.folio AS dup_folio,
+                      a.prob_datos_personales::double precision AS pers, a.prob_ofensivo::double precision AS ofe, a.sugerencia,
+                      a.latencia_ms, a.detalle::text AS detalle, a.analizado_en
+               FROM analisis_reporte_ia a JOIN modelo_ia m ON m.id = a.modelo_id LEFT JOIN reporte d ON d.id = a.duplicado_de_id
+               WHERE a.reporte_id = ? ORDER BY a.analizado_en DESC LIMIT 1""",
+            id,
+        ) {
+            val det = Json.parseToJsonElement(it.getString("detalle")).jsonObject
+            fun lista(k: String) = (det[k] as? JsonArray)?.map { x -> x.jsonPrimitive.content } ?: emptyList()
+            AnalisisIa(
+                modelo = it.getString("identificador"), probDuplicado = it.getDouble("dup"),
+                duplicadoDeId = it.uuidONulo("duplicado_de_id")?.toString(), duplicadoDeFolio = it.getString("dup_folio"),
+                probDatosPersonales = it.getDouble("pers"), datosPersonales = lista("datosPersonales"),
+                fragmentoDatosPersonales = det["fragmentoDatosPersonales"]?.jsonPrimitive?.content,
+                probOfensivo = it.getDouble("ofe"), ofensivo = lista("ofensivo"),
+                fragmentoOfensivo = det["fragmentoOfensivo"]?.jsonPrimitive?.content, sugerencia = it.getString("sugerencia"),
+                latenciaMs = (it.getObject("latencia_ms") as Number?)?.toInt(), analizadoEn = it.instante("analizado_en").toString(),
+            )
+        }
         return conn.consultarUno(
             """SELECT r.*, r.latitud::double precision AS lat, r.longitud::double precision AS lon, tv.nombre AS tipo,
                       tv.categoria::text AS categoria, u.nombre AS autor_nombre
@@ -422,7 +459,7 @@ class ReportesServicio(
                 esAnonimo = it.getBoolean("es_anonimo"), estado = it.getString("estado"),
                 creadoEn = it.instante("creado_en").toString(), recibidoEn = it.instante("recibido_en").toString(),
                 evidencias = evidencias, tipoSugeridoId = (it.getObject("tipo_sugerido_id") as Number?)?.toInt(),
-                confianzaSugerencia = it.dobleONulo("confianza_sugerencia"), decisiones = decisiones,
+                confianzaSugerencia = it.dobleONulo("confianza_sugerencia"), decisiones = decisiones, analisisIa = analisis,
             )
         }
     }

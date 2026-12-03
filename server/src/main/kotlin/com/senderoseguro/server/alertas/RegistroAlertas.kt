@@ -34,7 +34,11 @@ import javax.sql.DataSource
  * nueva se despacha (P5) después del commit: aquí en [registrar]; en la sincronización y en el SMS lo hace
  * quien los llama.
  */
-class RegistroAlertas(private val dataSource: DataSource, private val dispersion: Dispersion) {
+class RegistroAlertas(
+    private val dataSource: DataSource,
+    private val dispersion: Dispersion,
+    private val prioridad: com.senderoseguro.server.ia.PrioridadIa4? = null,
+) {
 
     /** Lo que se guardó, o lo que ya estaba si [nueva] es false. */
     data class Resultado(val id: UUID, val folio: String, val estado: String, val registradaEn: Instant, val nueva: Boolean) {
@@ -235,6 +239,8 @@ class RegistroAlertas(private val dataSource: DataSource, private val dispersion
                VALUES (?, NULL, 'ENVIADA', ?, ?::jsonb)""",
             d.id, usuarioId, buildJsonObject { put("canal", d.canal); put("detonador", d.detonador) }.toString(),
         )
+        // IA-4: prioridad de 0 a 100 antes de despachar; si falla o tarda, queda la del catálogo.
+        prioridad?.calcular(conn, d.id)
         Bitacora.registrar(conn, "ENVIAR_ALERTA", usuarioId, "alerta", d.id.toString(),
             buildJsonObject {
                 put("canal", d.canal); put("detonador", d.detonador)

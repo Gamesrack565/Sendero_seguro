@@ -45,7 +45,11 @@ data class CancelacionEntrada(
  * - Es idempotente: la app reintenta desde su cola sin señal, y el mismo intento (misma alerta y misma hora del
  *   teléfono) no se guarda dos veces. Si la alerta ya terminó, el intento se guarda y no cambia nada.
  */
-class CancelacionServicio(private val dataSource: DataSource, private val dispersion: Dispersion) {
+class CancelacionServicio(
+    private val dataSource: DataSource,
+    private val dispersion: Dispersion,
+    private val prioridad: com.senderoseguro.server.ia.PrioridadIa4? = null,
+) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -140,6 +144,7 @@ class CancelacionServicio(private val dataSource: DataSource, private val disper
                 else -> {
                     // Posible coacción: la alerta sigue y la consola lo ve (evento sin cambio de estado).
                     conn.ejecutar("UPDATE alerta SET coaccion_detectada = true WHERE id = ?", alertaId)
+                    prioridad?.calcular(conn, alertaId)
                     conn.ejecutar(
                         """INSERT INTO evento_alerta (alerta_id, estado_anterior, estado_nuevo, actor_id, detalle)
                            VALUES (?, ?::alerta_estado, ?::alerta_estado, ?, '{"coaccion":true}'::jsonb)""",

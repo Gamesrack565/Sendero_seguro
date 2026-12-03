@@ -101,6 +101,7 @@ class ConsultaAlertas(private val dataSource: DataSource) {
                 detonador = rs.getString("detonador"),
                 nivelBateria = rs.getInt("nivel_bateria").takeUnless { rs.wasNull() },
                 coaccionDetectada = if (vistaEmisor) null else rs.getBoolean("coaccion_detectada"),
+                prioridadFuente = r.prioridadFuente,
                 prioridadMotivos = Json.parseToJsonElement(rs.getString("prioridad_motivos")).jsonArray.map { it.jsonPrimitive.content },
                 asignaciones = if (vistaEmisor) emptyList() else asignaciones(conn, alertaId),
                 registradaEn = rs.instante("registrada_en")!!.toString(),
@@ -135,6 +136,10 @@ class ConsultaAlertas(private val dataSource: DataSource) {
                 rs.getInt("tipo_id"), rs.getString("tipo_nombre"), rs.getString("tipo_categoria"), rs.getBoolean("tipo_generica"),
             ),
             prioridad = rs.getInt("prioridad"),
+            prioridadFuente = if (rs.getBoolean("prioridad_por_ia")) "IA-4" else "CATALOGO",
+            prioridadCatalogo = rs.getInt("prioridad_catalogo"),
+            prioridadMotivos = if (vistaEmisor) emptyList()
+                else Json.parseToJsonElement(rs.getString("prioridad_motivos")).jsonArray.map { it.jsonPrimitive.content },
             canalRecepcion = rs.getString("canal_recepcion"),
             activadaEn = rs.instante("activada_en")!!.toString(),
             acuseLimiteEn = rs.instante("acuse_limite_en")?.toString(),
@@ -160,7 +165,7 @@ class ConsultaAlertas(private val dataSource: DataSource) {
                    a.prioridad_motivos::text AS prioridad_motivos, a.acusada_en, a.cerrada_en, a.resultado_cierre, a.cancelada_en,
                    tv.tipo_incidente_id AS tipo_id, tv.nombre AS tipo_nombre, tv.categoria::text AS tipo_categoria,
                    tv.es_generica AS tipo_generica,
-                   COALESCE(a.prioridad_ia, (6 - tv.prioridad) * 20) AS prioridad,
+                   COALESCE(a.prioridad_ia, (6 - tv.prioridad) * 20) AS prioridad, a.prioridad_ia IS NOT NULL AS prioridad_por_ia, tv.prioridad AS prioridad_catalogo,
                    us.nombre AS emisor_nombre, us.telefono_movil AS emisor_telefono,
                    us.identificador_institucional AS emisor_identificador, e.nombre AS emisor_escuela,
                    ${UltimaUbicacion.COLUMNAS}

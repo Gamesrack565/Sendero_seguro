@@ -39,8 +39,14 @@ val PERIODOS = listOf(7, 30)
  * Se hace una zona general por grupo (sin tipo) y otra por cada tipo que forme su propio grupo. Cada cálculo es una
  * versión nueva de `capa_riesgo`; la anterior deja de ser la vigente. También calcula el riesgo de cada tramo del grafo
  * peatonal (`riesgo_tramo`) para la ruta segura.
+ * Si IA-2 está activo, la versión también lleva el pronóstico (`pronostico_riesgo`) y los tramos que pasan por una
+ * celda pronosticada como MEDIO o ALTO en alguna franja toman ese riesgo si es mayor que el de las zonas.
  */
-class MapaCalorServicio(private val dataSource: DataSource) {
+class MapaCalorServicio(
+    private val dataSource: DataSource,
+    /** IA-2: pronóstico por celda y franja en cada versión de la capa. Sin él, la capa solo tiene el histórico. */
+    private val pronostico: com.senderoseguro.server.ia.PronosticoIa2? = null,
+) {
     private val log = LoggerFactory.getLogger(MapaCalorServicio::class.java)
     private val pendiente = AtomicBoolean(false)
 
@@ -86,9 +92,15 @@ class MapaCalorServicio(private val dataSource: DataSource) {
             }
         }
         conn.ejecutar("UPDATE capa_riesgo SET num_zonas = ? WHERE id = ?", zonas, capa)
+        val celdas = pronostico?.let { ia ->
+            val punto = conn.setSavepoint()
+            runCatching { ia.calcular(conn, capa).also { conn.releaseSavepoint(punto) } }
+                .onFailure { conn.rollback(punto); log.warn("IA-2: no se pudo calcular el pronóstico; la capa queda con el histórico", it) }
+                .getOrNull()
+        } ?: 0
         val tramos = calcularTramos(conn, capa)
         Bitacora.registrar(conn, "GENERAR_MAPA_CALOR", usuarioId, "capa_riesgo", version.toString(),
-            buildJsonObject { put("zonas", zonas); put("reportes", usados.size); put("tramos", tramos) })
+            buildJsonObject { put("zonas", zonas); put("reportes", usados.size); put("tramos", tramos); put("celdasPronostico", celdas) })
         GeneracionCapa(version, zonas, usados.size, tramos)
     }
 
@@ -198,7 +210,9 @@ class MapaCalorServicio(private val dataSource: DataSource) {
      * Riesgo de cada tramo del grafo en la capa (A-07): el del nivel más alto de las zonas generales de 30 días cuya caja
      * contiene la mitad del tramo (BAJO 0.3, MEDIO 0.6, ALTO 1). Los tramos fuera de zonas no se guardan (riesgo 0).
      */
-    internal fun calcularTramos(conn: Connection, capa: Int): Int = conn.ejecutar(
+    internal fun calcularTramos(conn: Connection, capa: Int): Int = tramosPorZona(conn, capa) + tramosPorPronostico(conn, capa)
+
+    private fun tramosPorZona(conn: Connection, capa: Int): Int = conn.ejecutar(
         """INSERT INTO riesgo_tramo (capa_id, arista_id, riesgo)
            SELECT ?, a.id, max(CASE z.nivel WHEN 'ALTO' THEN 1.0 WHEN 'MEDIO' THEN 0.6 ELSE 0.3 END)
            FROM arista_vial a
@@ -211,6 +225,30 @@ class MapaCalorServicio(private val dataSource: DataSource) {
            ON CONFLICT (capa_id, arista_id) DO UPDATE SET riesgo = EXCLUDED.riesgo""",
         capa, capa,
     )
+
+    /** IA-2: el nivel más alto pronosticado para la celda de la mitad del tramo (sin las de solo histórico). */
+    private fun tramosPorPronostico(conn: Connection, capa: Int): Int {
+        val niveles = conn.consultar(
+            """SELECT celda, max(CASE nivel WHEN 'ALTO' THEN 2 WHEN 'MEDIO' THEN 1 ELSE 0 END) AS n FROM pronostico_riesgo
+               WHERE capa_id = ? AND NOT solo_historico AND nivel IN ('MEDIO', 'ALTO') GROUP BY celda""",
+            capa,
+        ) { it.getString(1).trim() to it.getInt(2) }.toMap()
+        if (niveles.isEmpty()) return 0
+        val tramos = conn.consultar(
+            """SELECT a.id, (o.latitud + d.latitud)::double precision / 2 AS lat, (o.longitud + d.longitud)::double precision / 2 AS lon
+               FROM arista_vial a JOIN nodo_vial o ON o.id = a.nodo_origen JOIN nodo_vial d ON d.id = a.nodo_destino""",
+        ) { Triple(it.getLong(1), it.getDouble(2), it.getDouble(3)) }
+            .mapNotNull { (id, lat, lon) -> niveles[Geo.geohash(lat, lon)]?.let { id to if (it == 2) 1.0 else 0.6 } }
+        if (tramos.isEmpty()) return 0
+        conn.prepareStatement(
+            """INSERT INTO riesgo_tramo (capa_id, arista_id, riesgo) VALUES (?, ?, ?)
+               ON CONFLICT (capa_id, arista_id) DO UPDATE SET riesgo = GREATEST(riesgo_tramo.riesgo, EXCLUDED.riesgo)""",
+        ).use { ps ->
+            for ((id, r) in tramos) { ps.setInt(1, capa); ps.setLong(2, id); ps.setDouble(3, r); ps.addBatch() }
+            ps.executeBatch()
+        }
+        return tramos.size
+    }
 
     private fun java.sql.ResultSet.aZona() = Zona(
         id = getLong("id"), nivel = getString("nivel"), tipoIncidenteId = (getObject("tipo_incidente_id") as Number?)?.toInt(),
