@@ -46,6 +46,8 @@ object ClavesConfig {
     const val CONTACTOS_PENDIENTES = "contactos_pendientes"
     const val CONTACTOS_ELIMINADOS_PENDIENTES = "contactos_eliminados_pendientes"
     const val CANCELACIONES_FALLIDAS_PENDIENTES = "cancelaciones_fallidas_pendientes"
+    /** «id|nombre» de la escuela del perfil, para mostrarla sin señal (A-10, A-11). */
+    const val ESCUELA_NOMBRE = "escuela_nombre"
 }
 
 interface RepositorioConfigLocal {

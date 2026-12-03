@@ -221,6 +221,9 @@ fun NavegacionApp(
     LaunchedEffect(estadoAuth.usuario?.id) {
         if (estadoAuth.usuario != null) RegistroPush.registrar(context)
     }
+    LaunchedEffect(estadoAuth.usuario?.escuelaId) {
+        estadoAuth.usuario?.escuelaId?.let(auth::cargarNombreEscuela)
+    }
 
     LaunchedEffect(estadoAuth.usuario?.rol) {
         if (estadoAuth.usuario?.rol != UsuarioRol.OPERADOR) return@LaunchedEffect
@@ -508,7 +511,7 @@ fun NavegacionApp(
                     estado = estadoRed,
                     usuarioId = estadoAuth.usuario?.id,
                     puedeCoordinar = estadoAuth.usuario?.rol == UsuarioRol.COORDINADOR,
-                    escuela = null,
+                    escuela = estadoAuth.nombreEscuela,
                     onCargar = red::cargarCirculo,
                     onUnirse = red::unirse,
                     onCrear = red::crearCirculo,
@@ -529,7 +532,7 @@ fun NavegacionApp(
                         circulo = estadoRed.circulo?.nombreGrupo,
                         coordinaCirculo = estadoRed.circulo?.coordinadorId == estadoAuth.usuario?.id,
                         activacionSinDesbloquear = configActivacion.atajoActivo || configActivacion.widgetActivo,
-                        escuela = null
+                        escuela = estadoAuth.nombreEscuela
                     ),
                     esDesarrollo = esDesarrollo,
                     onCargar = { auth.cargarPerfil(); red.cargarCirculo() },

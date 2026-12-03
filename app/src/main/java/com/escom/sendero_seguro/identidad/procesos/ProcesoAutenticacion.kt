@@ -86,6 +86,22 @@ class ProcesoAutenticacion(
 
     suspend fun escuelas(institucionId: Int): Resultado<List<Escuela>> = remoto.escuelas(institucionId)
 
+    /**
+     * Nombre de la escuela del perfil (A-10, A-11). El perfil solo trae el id: se busca en el catálogo y se guarda
+     * en config_local para mostrarlo sin señal. Null si no hay señal y nunca se guardó.
+     */
+    suspend fun nombreEscuela(escuelaId: Int): String? {
+        config.leer(ClavesConfig.ESCUELA_NOMBRE)?.split('|', limit = 2)
+            ?.takeIf { it.size == 2 && it[0] == escuelaId.toString() }?.let { return it[1] }
+        val instituciones = (remoto.instituciones() as? Resultado.Exito)?.valor ?: return null
+        for (i in instituciones) {
+            val escuela = (remoto.escuelas(i.id) as? Resultado.Exito)?.valor?.firstOrNull { it.id == escuelaId } ?: continue
+            config.escribir(ClavesConfig.ESCUELA_NOMBRE, "${escuela.id}|${escuela.nombre}")
+            return escuela.nombre
+        }
+        return null
+    }
+
     /** Valida el paso 1 de A-02 sin llamar al servidor (para habilitar «Continuar: crear PIN»). */
     fun validarPasoDatos(datos: DatosRegistro): Map<String, String> = Validaciones.validarRegistro(datos)
 

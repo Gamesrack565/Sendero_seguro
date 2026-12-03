@@ -157,18 +157,26 @@ fun FilaValor(
     colorValor: Color = TextoSecundario,
     onClick: (() -> Unit)? = null
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val base = modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .heightIn(min = 52.dp)
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+    // Un valor largo (el nombre de la escuela) va debajo de la etiqueta para que ninguno de los dos se apriete.
+    if (valor.length > VALOR_EN_LINEA) {
+        Column(base, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(etiqueta, style = MaterialTheme.typography.bodyLarge, color = Tinta)
+            Text(valor, style = MaterialTheme.typography.bodyMedium, color = colorValor)
+        }
+        return
+    }
+    Row(base, verticalAlignment = Alignment.CenterVertically) {
         Text(etiqueta, style = MaterialTheme.typography.bodyLarge, color = Tinta, modifier = Modifier.weight(1f))
         Text(valor, style = MaterialTheme.typography.bodyMedium, color = colorValor, textAlign = TextAlign.End)
     }
 }
+
+private const val VALOR_EN_LINEA = 32
 
 /** Fila con interruptor (A-11, A-12). */
 @Composable

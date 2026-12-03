@@ -69,6 +69,8 @@ data class EstadoAutenticacion(
     val escuelas: List<Escuela> = emptyList(),
     val sesion: SesionLocal? = null,
     val usuario: Usuario? = null,
+    /** Nombre de la escuela del perfil (A-10, A-11); el perfil solo trae su id. */
+    val nombreEscuela: String? = null,
     val requiereCrearPin: Boolean = false,
     /** A-01 «No acepto»: la UI cierra la app. */
     val salirDeLaApp: Boolean = false,
@@ -120,6 +122,14 @@ class AutenticacionViewModel(private val p1: ProcesoAutenticacion) : ViewModel()
         ejecutar({ p1.crearPinCancelacion(pin, confirmacion) }) { s, _ -> s.copy(requiereCrearPin = false) }
 
     fun cargarPerfil() = ejecutar(p1::perfil) { s, u -> s.copy(usuario = u) }
+
+    /** Busca el nombre de la escuela sin mostrar errores: si no hay señal y no está guardado, no se muestra. */
+    fun cargarNombreEscuela(escuelaId: Int) {
+        viewModelScope.launch {
+            val nombre = runCatching { p1.nombreEscuela(escuelaId) }.getOrNull() ?: return@launch
+            _estado.update { it.copy(nombreEscuela = nombre) }
+        }
+    }
 
     fun actualizarPerfil(telefono: String?, matricula: String?, carrera: String?, aceptaIa: Boolean?) =
         ejecutar({ p1.actualizarPerfil(telefono, matricula, carrera, aceptaIa) }) { s, u -> s.copy(usuario = u) }
