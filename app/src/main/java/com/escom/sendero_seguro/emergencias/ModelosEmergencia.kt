@@ -58,7 +58,9 @@ data class ResultadoClasificacionIA1(
     val cuando: String,
     val latenciaMs: Long,
     /** tipo_incidente.codigo (PERSONA_SOSPECHOSA, ASALTO_ROBO…) para resolver el id contra el catálogo descargado. */
-    val codigoTipo: String = ""
+    val codigoTipo: String = "",
+    /** Qué lo decidió: el identificador del modelo (clasificador-v3.0) o «reglas» si se usó el respaldo. */
+    val origen: String = "reglas"
 )
 
 // P4 y P6: Estado e información completa de la Alerta de Emergencia

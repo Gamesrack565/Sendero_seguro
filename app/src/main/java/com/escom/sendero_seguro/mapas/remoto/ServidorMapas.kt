@@ -85,6 +85,9 @@ data class PaqueteMapaDto(
     val publicadoEn: String,
 )
 
+@Serializable
+data class Ia1VigenteDto(val identificador: String, val estado: String, val umbralConfianza: Double)
+
 interface MapasApi {
     @GET("mapas/version")
     suspend fun versiones(): VersionesMapasDto
@@ -102,6 +105,10 @@ interface MapasApi {
 
     @GET("mapas/paquetes")
     suspend fun paquetes(): List<PaqueteMapaDto>
+
+    /** Umbral y estado de IA-1 que fija el Administrador en W-10. */
+    @GET("ia/ia-1")
+    suspend fun ia1Vigente(): Ia1VigenteDto
 
     @Streaming
     @GET("archivos/mapa/{nombre}")

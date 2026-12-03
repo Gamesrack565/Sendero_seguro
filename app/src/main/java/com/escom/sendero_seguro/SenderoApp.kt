@@ -59,11 +59,17 @@ class SenderoApp : Application() {
         }
     }
 
-    val mapas: ModuloMapas by lazy {
-        ModuloMapas(
-            this,
-            ServidorMapasRetrofit.crear(BuildConfig.API_BASE_URL) { tokenActualServidor() },
-        )
+    private val apiMapas by lazy { ServidorMapasRetrofit.crear(BuildConfig.API_BASE_URL) { tokenActualServidor() } }
+
+    val mapas: ModuloMapas by lazy { ModuloMapas(this, apiMapas) }
+
+    /** IA-1: el umbral de W-10. Si IA-1 está INACTIVO en el servidor, el teléfono no sugiere (umbral imposible). */
+    private suspend fun actualizarUmbralIA1() {
+        if (tokenSesion() == null) return
+        runCatching { apiMapas.ia1Vigente() }.onSuccess { v ->
+            com.escom.sendero_seguro.emergencias.ClasificadorIA1.umbral =
+                if (v.estado == "INACTIVO") 1.01f else v.umbralConfianza.toFloat().coerceIn(0.5f, 0.95f)
+        }
     }
 
     val reportes: ModuloReportes by lazy {
@@ -160,6 +166,11 @@ class SenderoApp : Application() {
         com.escom.sendero_seguro.emergencias.AcusesOperador.cargar(this)
         scope.launch { com.escom.sendero_seguro.emergencias.AcusesOperador.sincronizar(this@SenderoApp) }
         scope.launch { com.escom.sendero_seguro.notificaciones.RegistroPush.registrar(this@SenderoApp) }
+        // IA-1 en el teléfono: el modelo se lee de assets una vez (menos de 1 MB) y el umbral se pide al servidor.
+        scope.launch {
+            com.escom.sendero_seguro.emergencias.ClasificadorIA1.cargar(this@SenderoApp)
+            actualizarUmbralIA1()
+        }
         ColaAlertaSyncWorker.programarInmediato(this)
         if (p12LocalHabilitado()) {
             SincronizarMapasWorker.programarInmediato(this)
@@ -190,6 +201,7 @@ class SenderoApp : Application() {
                     }
                     scope.launch {
                         runCatching { com.escom.sendero_seguro.emergencias.AcusesOperador.sincronizar(this@SenderoApp) }
+                        actualizarUmbralIA1()
                         runCatching { identidad.sincronizarPendientes() }
                             .onFailure { Log.w("SenderoApp", "No se pudo subir lo pendiente", it) }
                         if (prepararSesionPruebaLocal() == null) {

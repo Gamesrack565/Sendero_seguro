@@ -7,9 +7,12 @@ import java.util.Locale
  * IA-1 (A-06 y A-15) 100 % en el teléfono: sugiere el tipo de incidente a partir del relato y extrae
  * qué, dónde, quién y cuándo. No usa internet.
  *
- * Cada tipo tiene raíces de palabras con peso (3 = casi seguro, 1 = pista). Se comparan contra el inicio de
- * cada palabra del relato ya normalizado («robaron» coincide con «rob»), no contra cualquier parte del texto
- * (antes «arma» coincidía dentro de «alarma»). La confianza sube con el puntaje y baja si otro tipo empata.
+ * El tipo lo decide el modelo entrenado ([ModeloTextoIA], assets/ia/clasificador.json, generado con `ia/entrenar.py`):
+ * la confianza es su probabilidad. Si el modelo no cargó, se usan las reglas de respaldo: cada tipo tiene raíces de
+ * palabras con peso (3 = casi seguro, 1 = pista) que se comparan contra el inicio de cada palabra del relato ya
+ * normalizado («robaron» coincide con «rob»), no contra cualquier parte del texto (antes «arma» coincidía dentro de
+ * «alarma»). La confianza de las reglas sube con el puntaje y baja si otro tipo empata. El umbral (0.70) lo puede
+ * cambiar el Administrador en W-10; la app lo toma del servidor ([umbral]).
  *
  * Los ids son los de tipo_incidente en el servidor (V1__esquema_inicial.sql: Genérica = 1, Persona sospechosa = 2…)
  * y [ResultadoClasificacionIA1.codigoTipo] permite resolverlos contra el catálogo descargado.
@@ -17,6 +20,21 @@ import java.util.Locale
 object ClasificadorIA1 {
 
     const val UMBRAL_CONFIANZA = 0.70f
+
+    /** Modelo entrenado; nulo hasta que [cargar] lo lee de assets (o si no se pudo leer). */
+    @Volatile var modelo: ModeloTextoIA? = null
+        private set
+
+    /** Umbral vigente (W-10). Si nunca se pudo preguntar al servidor, el oficial. */
+    @Volatile var umbral: Float = UMBRAL_CONFIANZA
+
+    /** Lee el modelo de assets/ia/clasificador.json. Se llama al abrir la app, fuera del hilo principal. */
+    fun cargar(context: android.content.Context) {
+        if (modelo != null) return
+        modelo = runCatching {
+            context.assets.open("ia/clasificador.json").use { ModeloTextoIA.desdeJson(it.readBytes().decodeToString()) }
+        }.onFailure { android.util.Log.w("ClasificadorIA1", "No se pudo cargar el modelo IA-1; se usan las reglas", it) }.getOrNull()
+    }
 
     private class Regla(
         val id: Int,
@@ -88,10 +106,60 @@ object ClasificadorIA1 {
                 "me van a matar" to 3, "=matar" to 2, "mensajes" to 1, "llamada" to 1, "transferencia" to 2,
                 "si no pago" to 3, "cobro de piso" to 3
             )
+        ),
+        Regla(
+            9, "ZONA_SIN_ILUMINACION", "Zona sin iluminación", "FISICO", 5, "Zona sin alumbrado en el trayecto",
+            mapOf(
+                "no hay luz" to 3, "lampara" to 2, "luminaria" to 3, "alumbrado" to 3, "oscur" to 2, "fundid" to 2,
+                "sin luz" to 3, "poste" to 1, "iluminacion" to 3, "foco" to 1
+            )
+        ),
+        Regla(
+            10, "VENTA_SUSTANCIAS", "Venta de sustancias", "SOCIAL", 4, "Venta de sustancias en la zona",
+            mapOf(
+                "droga" to 3, "=mota" to 3, "marihuana" to 3, "narcomenud" to 3, "cocaina" to 3, "=cristal" to 2,
+                "dealer" to 3, "pastillas" to 2, "solvente" to 2, "vendiendo" to 1, "venden" to 1
+            )
         )
     )
 
-    fun clasificar(relato: String, umbral: Float = UMBRAL_CONFIANZA): ResultadoClasificacionIA1 {
+    fun clasificar(relato: String, umbral: Float = this.umbral): ResultadoClasificacionIA1 =
+        clasificarCon(modelo, relato, umbral)
+
+    /** Con [modelo] nulo usa las reglas de respaldo. Si el modelo falla, también. */
+    fun clasificarCon(modelo: ModeloTextoIA?, relato: String, umbral: Float = UMBRAL_CONFIANZA): ResultadoClasificacionIA1 {
+        if (modelo != null) {
+            runCatching { return conModelo(modelo, relato, umbral) }
+                .onFailure { android.util.Log.w("ClasificadorIA1", "El modelo IA-1 falló; se usan las reglas", it) }
+        }
+        return conReglas(relato, umbral)
+    }
+
+    private fun conModelo(modelo: ModeloTextoIA, relato: String, umbral: Float): ResultadoClasificacionIA1 {
+        val inicioNs = System.nanoTime()
+        val p = modelo.probabilidades(relato)
+        val k = p.indices.maxBy { p[it] }
+        val regla = reglas.firstOrNull { it.codigo == modelo.clases[k] }
+        val confianza = p[k].toFloat()
+        val supera = regla != null && confianza >= umbral
+        return ResultadoClasificacionIA1(
+            tipoSugeridoId = if (supera) regla!!.id else 1,
+            nombreTipoSugerido = if (supera) regla!!.nombre else "Genérica",
+            categoria = regla?.categoria ?: "FISICO",
+            prioridadCatalogo = regla?.prioridad ?: 2,
+            confianza = confianza,
+            superaUmbral = supera,
+            que = if (supera) regla!!.que else "Incidente reportado por voz",
+            donde = extraerDonde(relato) ?: "Ubicación GNSS actual",
+            quien = extraerQuien(relato) ?: "No se mencionó",
+            cuando = extraerCuando(relato) ?: "En este momento",
+            latenciaMs = (System.nanoTime() - inicioNs) / 1_000_000L,
+            codigoTipo = if (supera) regla!!.codigo else "GENERICA",
+            origen = modelo.identificador,
+        )
+    }
+
+    private fun conReglas(relato: String, umbral: Float): ResultadoClasificacionIA1 {
         val inicioNs = System.nanoTime()
         val norm = normalizar(relato)
         val palabras = norm.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }

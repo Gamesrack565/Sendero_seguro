@@ -39,7 +39,8 @@ class GestorVozPanico(
             field = value.map { normalizarTexto(it) }.filter { it.isNotEmpty() }
         }
 
-    var umbralConfianzaIA1: Float = 0.70f
+    /** El umbral de IA-1 vigente (W-10); lo actualiza la app al hablar con el servidor. */
+    val umbralConfianzaIA1: Float get() = ClasificadorIA1.umbral
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
