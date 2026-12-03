@@ -93,6 +93,21 @@
             android:exported="false"
             android:theme="@style/Theme.Sendero_seguro" />
 
+        <!-- Push del servidor (RF-9): avisos a la red de apoyo (A-13) y seguimiento de la alerta propia. -->
+        <service
+            android:name=".notificaciones.ServicioPush"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="avisos" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notificacion" />
+
         <service
             android:name=".emergencias.ServicioEmergencias"
             android:enabled="true"

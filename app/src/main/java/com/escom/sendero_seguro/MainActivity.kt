@@ -41,10 +41,13 @@ class MainActivity : FragmentActivity() {
     private fun avisoDe(intent: Intent?): AvisoRedApoyo? {
         intent ?: return null
         val enlace = intent.getStringExtra("enlace") ?: intent.data?.toString()?.takeIf { "/enlace/" in it } ?: return null
+        // En el push del servidor «tipo» es el tipo de aviso (RED_APOYO) y el del incidente viene en «tipoIncidente».
+        val tipoIncidente = intent.getStringExtra("tipoIncidente")
+            ?: intent.getStringExtra("tipo")?.takeIf { it != "RED_APOYO" }
         return AvisoRedApoyo(
             enlace = enlace,
             nombre = intent.getStringExtra("nombre"),
-            tipo = intent.getStringExtra("tipo"),
+            tipo = tipoIncidente,
             folio = intent.getStringExtra("folio"),
             telefono = intent.getStringExtra("telefono")
         )

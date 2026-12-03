@@ -24,6 +24,25 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"\"")
+
+        // Push (RF-9, A-13): los mismos recursos que generaría el plugin de Google Services, leídos de
+        // google-services.json. Con ellos Firebase se inicializa solo al abrir la app.
+        val googleServices = rootProject.file("app/google-services.json")
+        if (googleServices.isFile) {
+            @Suppress("UNCHECKED_CAST")
+            val gs = groovy.json.JsonSlurper().parse(googleServices) as Map<String, Any?>
+            val proyecto = gs["project_info"] as Map<String, Any?>
+            val cliente = (gs["client"] as List<Map<String, Any?>>).first {
+                ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == applicationId
+            }
+            val appId = (cliente["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] as String
+            val apiKey = ((cliente["api_key"] as List<Map<String, Any?>>).first())["current_key"] as String
+            resValue("string", "google_app_id", appId)
+            resValue("string", "google_api_key", apiKey)
+            resValue("string", "gcm_defaultSenderId", proyecto["project_number"] as String)
+            resValue("string", "project_id", proyecto["project_id"] as String)
+            (proyecto["storage_bucket"] as String?)?.let { resValue("string", "google_storage_bucket", it) }
+        }
     }
 
     // URL del backend (Ktor, Módulo 4):
@@ -78,6 +97,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
     // Pruebas unitarias en la PC: las clases de Android (Log, Looper, Handler) responden vacío en vez de tronar.
     // Lo necesitan las pruebas del Módulo 2, que crean GestorMalla y GestorCaminataSegura fuera del teléfono.
@@ -87,6 +107,9 @@ android {
 }
 
 dependencies {
+    // --- Push con Firebase Cloud Messaging (RF-9, A-13)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

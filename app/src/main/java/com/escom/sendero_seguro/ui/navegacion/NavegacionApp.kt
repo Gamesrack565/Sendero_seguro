@@ -48,6 +48,7 @@ import com.escom.sendero_seguro.emergencias.resolverConCatalogo
 import com.escom.sendero_seguro.emergencias.TipoDetonador
 import com.escom.sendero_seguro.identidad.dominio.MiembroEstado
 import com.escom.sendero_seguro.identidad.dominio.UsuarioRol
+import com.escom.sendero_seguro.notificaciones.RegistroPush
 import com.escom.sendero_seguro.identidad.dominio.ResultadoCancelacion
 import com.escom.sendero_seguro.reportes.TipoReporteDto
 import com.escom.sendero_seguro.ui.mapa.Punto
@@ -215,6 +216,11 @@ fun NavegacionApp(
 
     // A-14: si quien usa la app es Operador y llega un paquete de la malla sin internet, se abre el modo operador.
     val colaMalla = remember { GestorColaLocalSQLiteER06(context) }
+    // Push (RF-9): al iniciar sesión o registrarse, el token de este teléfono queda ligado a la cuenta.
+    LaunchedEffect(estadoAuth.usuario?.id) {
+        if (estadoAuth.usuario != null) RegistroPush.registrar(context)
+    }
+
     LaunchedEffect(estadoAuth.usuario?.rol) {
         if (estadoAuth.usuario?.rol != UsuarioRol.OPERADOR) return@LaunchedEffect
         modulo2.flujoPaquetesMalla.collect { pkt ->
@@ -528,7 +534,7 @@ fun NavegacionApp(
                     onSolicitarBaja = auth::solicitarBaja,
                     onActivacion = { nav.navigate(Pantalla.A12.ruta) },
                     onContactos = { nav.navigate(Pantalla.A09.ruta) },
-                    onCerrarSesion = { auth.cerrarSesion(); nav.navigate(Pantalla.A03.ruta) { popUpTo(0) { inclusive = true } } },
+                    onCerrarSesion = { RegistroPush.olvidar(context); auth.cerrarSesion(); nav.navigate(Pantalla.A03.ruta) { popUpTo(0) { inclusive = true } } },
                     onHerramientas = { nav.navigate(Pantalla.HERRAMIENTAS.ruta) },
                     onLimpiarRetro = auth::limpiarRetro
                 )

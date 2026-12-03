@@ -154,6 +154,9 @@ class SenderoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Push (RF-9): canal de avisos y, con sesión guardada, el token al día en el servidor.
+        com.escom.sendero_seguro.notificaciones.Notificaciones.crearCanal(this)
+        scope.launch { com.escom.sendero_seguro.notificaciones.RegistroPush.registrar(this@SenderoApp) }
         ColaAlertaSyncWorker.programarInmediato(this)
         if (p12LocalHabilitado()) {
             SincronizarMapasWorker.programarInmediato(this)
