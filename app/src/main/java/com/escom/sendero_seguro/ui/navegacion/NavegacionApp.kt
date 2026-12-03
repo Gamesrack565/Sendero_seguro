@@ -109,6 +109,7 @@ import com.escom.sendero_seguro.BuildConfig
 import com.escom.sendero_seguro.cola.ColaAlertaSyncWorker
 import com.escom.sendero_seguro.cola.GestorColaSincronizacion
 import com.escom.sendero_seguro.emergencias.GestorColaLocalSQLiteER06
+import com.escom.sendero_seguro.emergencias.AcusesOperador
 import com.escom.sendero_seguro.emergencias.PaqueteMalla
 import com.escom.sendero_seguro.ui.pantallas.operacion.Pendiente
 import com.escom.sendero_seguro.ui.pantallas.operacion.PantallaConectividad
@@ -727,9 +728,10 @@ fun NavegacionApp(
                         unidad = null,
                         hayInternet = redMalla.conectadoAInternet,
                         onAcusar = {
-                            // Acuse por la malla y en cola_alerta (vigencia 2 h) para sincronizarlo al recuperar señal.
-                            val acuse = modulo2.gestorMalla.acusarYAcudirOfflinePorMalla(v.paquete, estadoAuth.usuario?.id ?: "OPERADOR")
-                            colaMalla.encolarPendienteConVigencia(acuse.packetId, acuse.packetId.toByteArray(), tipoElemento = "ACUSE", ultimoCanal = "MALLA")
+                            // Acuse por la malla y guardado (vigencia 2 h) para mandarlo a /sync/lote al recuperar señal.
+                            modulo2.gestorMalla.acusarYAcudirOfflinePorMalla(v.paquete, estadoAuth.usuario?.id ?: "OPERADOR")
+                            AcusesOperador.encolar(context, v.paquete)
+                            scope.launch { AcusesOperador.sincronizar(context) }
                         },
                         onVolver = { nav.popBackStack() }
                     )
@@ -738,6 +740,7 @@ fun NavegacionApp(
             composable(Pantalla.A19.ruta) {
                 val redMalla by modulo2.estadoRedYMalla.collectAsState()
                 val pendMalla by colaMalla.pendientesCola.collectAsState()
+                val acuses by AcusesOperador.pendientes.collectAsState()
                 val colaRoom = remember { GestorColaSincronizacion(context) }
                 var pendientes by remember { mutableStateOf<List<Pendiente>>(emptyList()) }
                 var reintentando by remember { mutableStateOf(false) }
@@ -756,7 +759,9 @@ fun NavegacionApp(
                     pendientes = alertas + reportes
                 }
                 LaunchedEffect(Unit) { cargar() }
-                val todos = pendientes + pendMalla.filter { m -> pendientes.none { it.detalle.startsWith(m.alertaId.take(8)) } }.map {
+                val todos = pendientes + acuses.map {
+                    Pendiente("ACUSE", "Acuse de alerta", it.folio.ifBlank { it.idCortoAlerta } + " · por la malla", it.expiraEnMs)
+                } + pendMalla.filter { it.tipoElemento != "ACUSE" }.filter { m -> pendientes.none { it.detalle.startsWith(m.alertaId.take(8)) } }.map {
                     Pendiente(it.tipoElemento, tituloPendiente(it.tipoElemento), it.alertaId.take(14) + " · ${it.reintentos} reintentos", it.expiraEn)
                 }
                 PantallaConectividad(
@@ -772,6 +777,7 @@ fun NavegacionApp(
                             runCatching { modulo2.sincronizarAlertasEnCola() }
                             runCatching { app.reportes.sincronizarColaOffline() }
                             runCatching { app.identidad.sincronizarPendientes() }
+                            runCatching { AcusesOperador.sincronizar(context) }
                             cargar()
                             reintentando = false
                         }
