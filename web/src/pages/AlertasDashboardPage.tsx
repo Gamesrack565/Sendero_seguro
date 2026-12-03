@@ -56,6 +56,7 @@ export const AlertasDashboardPage: React.FC = () => {
     ia4FallbackActive,
     setIa4FallbackActive,
     simulateIncomingP1Alert,
+    modoConectado,
   } = useSendero();
   const navigate = useNavigate();
 
@@ -94,12 +95,17 @@ export const AlertasDashboardPage: React.FC = () => {
     [activas]
   );
 
-  const ordenEfectivo: OrdenCola = ia4FallbackActive && orden === 'IA' ? 'CATALOGO' : orden;
+  const respaldoSimulado = ia4FallbackActive && !modoConectado;
+  const ordenEfectivo: OrdenCola = respaldoSimulado && orden === 'IA' ? 'CATALOGO' : orden;
 
   const colaOrdenada = useMemo(() => {
     const copy = [...activas];
     if (ordenEfectivo === 'IA') {
-      copy.sort((a, b) => (b.prioridad_ia ?? 0) - (a.prioridad_ia ?? 0));
+      // Sin puntuación de IA-4 (falló o tardó), la alerta entra con la de su prioridad de catálogo, no al final.
+      const puntaje = (a: Alerta) => a.prioridad_ia ?? (6 - a.prioridad_catalogo) * 20;
+      copy.sort(
+        (a, b) => puntaje(b) - puntaje(a) || b.segundos_transcurridos_inicial - a.segundos_transcurridos_inicial
+      );
     } else if (ordenEfectivo === 'CATALOGO') {
       copy.sort((a, b) => {
         if (a.prioridad_catalogo !== b.prioridad_catalogo) {
@@ -125,25 +131,28 @@ export const AlertasDashboardPage: React.FC = () => {
           </span>
         </div>
 
-        {/* Controles útiles de demostración en vivo (WebSocket P1 y Respaldo IA-4 >200 ms) */}
-        <div className="page-actions">
-          <button
-            type="button"
-            className={ia4FallbackActive ? 'btn btn-outline-red btn-sm' : 'btn btn-outline btn-sm'}
-            onClick={() => setIa4FallbackActive(!ia4FallbackActive)}
-            title="Simular que el servicio IA-4 excede 200 ms y entra el respaldo por catálogo y antigüedad"
-          >
-            {ia4FallbackActive ? 'IA-4 en respaldo (>200 ms)' : 'Simular respaldo IA-4'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline-blue btn-sm"
-            onClick={simulateIncomingP1Alert}
-          >
-            <BellRing size={14} />
-            Simular alerta P1
-          </button>
-        </div>
+        {/* Controles de demostración (solo en modo simulado): alerta P1 por WebSocket y respaldo IA-4 >200 ms.
+            Conectado, el respaldo lo decide el servidor (prioridadFuente = CATALOGO). */}
+        {!modoConectado && (
+          <div className="page-actions">
+            <button
+              type="button"
+              className={ia4FallbackActive ? 'btn btn-outline-red btn-sm' : 'btn btn-outline btn-sm'}
+              onClick={() => setIa4FallbackActive(!ia4FallbackActive)}
+              title="Simular que el servicio IA-4 excede 200 ms y entra el respaldo por catálogo y antigüedad"
+            >
+              {ia4FallbackActive ? 'IA-4 en respaldo (>200 ms)' : 'Simular respaldo IA-4'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-blue btn-sm"
+              onClick={simulateIncomingP1Alert}
+            >
+              <BellRing size={14} />
+              Simular alerta P1
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 4 Indicadores del turno */}
@@ -227,7 +236,7 @@ export const AlertasDashboardPage: React.FC = () => {
           ) : (
             <div>
               {colaOrdenada.map((alerta) => {
-                const score = getScoreBoxInfo(alerta, ia4FallbackActive);
+                const score = getScoreBoxInfo(alerta, respaldoSimulado);
                 const elapsedSec = alerta.segundos_transcurridos_inicial + tick;
                 const distTexto =
                   alerta.distancia_m >= 1000

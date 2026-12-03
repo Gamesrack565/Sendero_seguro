@@ -281,8 +281,8 @@ export const ModeracionPage: React.FC = () => {
                     </div>
                     {!selectedReporte.es_anonimo && (
                       <div>
-                        <strong>Autor visible:</strong> {selectedReporte.autor_protegido.nombre} (
-                        {selectedReporte.autor_protegido.escuela})
+                        <strong>Autor visible:</strong> {selectedReporte.autor_protegido.nombre}
+                        {selectedReporte.autor_protegido.escuela ? ` (${selectedReporte.autor_protegido.escuela})` : ''}
                       </div>
                     )}
                   </div>

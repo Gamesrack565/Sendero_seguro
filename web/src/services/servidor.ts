@@ -29,7 +29,6 @@ import {
   VersionCatalogo,
 } from '../types/domain';
 import { consolaApi, ErrorServidor } from './apiClient';
-import { INITIAL_REPORTES } from '../data/mockData';
 
 // ---------- JSON del servidor (mismos nombres que openapi.yaml) ----------
 
@@ -660,9 +659,8 @@ export async function cambiarEstadoAlerta(id: string, estado: AlertaEstado, resu
 
 // ---------- Reportes (moderación) ----------
 
-// IA-3 viene del servidor (analisisIa). La escuela del autor todavía no: se toma de la simulación (mismo folio).
-// Sin análisis (modelo inactivo o reporte viejo) no hay sugerencias.
-const SIMULADOS = new Map(INITIAL_REPORTES.map((r) => [r.folio, r]));
+// IA-3 viene del servidor (analisisIa). Sin análisis (modelo inactivo o reporte viejo) no hay sugerencias.
+// Los datos protegidos del autor solo llegan al consultarlos (CU-31, /reportes/{id}/identidad).
 const SIN_IA = {
   modelo_identificador: 'sin análisis',
   prob_duplicado: 0,
@@ -673,7 +671,6 @@ const SIN_IA = {
 
 function reporteDe(r: ReporteModeracionJson, tiposPorId: Map<number, string>): ReporteComunitario {
   const ultima = r.decisiones?.[r.decisiones.length - 1];
-  const sim = SIMULADOS.get(r.folio);
   const etiquetas: ReporteComunitario['etiquetas_ia'] = [];
   if (r.tipoSugeridoId && r.confianzaSugerencia !== undefined) {
     etiquetas.push({
@@ -693,15 +690,13 @@ function reporteDe(r: ReporteModeracionJson, tiposPorId: Map<number, string>): R
     ubicacion_publica: `${r.latitudPublica.toFixed(4)}, ${r.longitudPublica.toFixed(4)} (celda ${r.celda})`,
     celda: r.celda,
     es_anonimo: r.esAnonimo,
-    autor_protegido: sim
-      ? { ...sim.autor_protegido, nombre: r.autor }
-      : { nombre: r.autor, matricula: '—', escuela: '', telefono: '' },
+    autor_protegido: { nombre: r.autor, matricula: '—', escuela: '', telefono: '' },
     estado: r.estado as ReporteComunitario['estado'],
     fecha_texto: fechaLocal(r.creadoEn),
     hace_texto: haceTexto(r.recibidoEn),
-    etiquetas_ia: etiquetas.length === 0 && sim ? sim.etiquetas_ia : etiquetas,
+    etiquetas_ia: etiquetas,
     tiene_evidencia_foto: r.evidencias.length > 0,
-    analisis_ia: r.analisisIa ? analisisDe(r.analisisIa) : sim ? { ...sim.analisis_ia } : { ...SIN_IA },
+    analisis_ia: r.analisisIa ? analisisDe(r.analisisIa) : { ...SIN_IA },
     motivo_decision: ultima?.motivo,
   };
 }

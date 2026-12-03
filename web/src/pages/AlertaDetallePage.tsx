@@ -193,8 +193,13 @@ export const AlertaDetallePage: React.FC = () => {
               {alerta.nivel_escalamiento > 0 ? ` · nivel ${alerta.nivel_escalamiento}` : ''}
             </span>
             <span className="pill pill-blue">{canalTexto}</span>
-            {alerta.prioridad_ia !== null && (
-              <span className="pill pill-ia">Prioridad IA {alerta.prioridad_ia}</span>
+            {alerta.prioridad_ia !== null ? (
+              <span className="pill pill-ia" title={alerta.prioridad_motivos.join(' · ') || undefined}>
+                Prioridad IA-4 {alerta.prioridad_ia}
+                {alerta.prioridad_motivos.length > 0 ? ` · ${alerta.prioridad_motivos.slice(0, 2).join(' · ')}` : ''}
+              </span>
+            ) : (
+              <span className="pill pill-blue">Prioridad P{alerta.prioridad_catalogo} del catálogo</span>
             )}
           </div>
         </div>
