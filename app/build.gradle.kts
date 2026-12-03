@@ -90,6 +90,17 @@ android {
             }
         }
     }
+    // Un APK por tipo de procesador: cada teléfono baja solo sus bibliotecas nativas (MapLibre y Vosk pesan ~20 MB por
+    // tipo). arm64-v8a es el de casi todos los teléfonos actuales; x86_64 es el del emulador. El universal se conserva
+    // para quien no sepa cuál elegir, sin x86 de 32 bits ni MIPS, que ya no usa ningún teléfono.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
