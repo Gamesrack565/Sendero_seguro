@@ -17,6 +17,9 @@ import com.escom.sendero_seguro.mapas.remoto.ServidorMapasRetrofit
 import com.escom.sendero_seguro.reportes.ModuloReportes
 import com.escom.sendero_seguro.reportes.ServidorReportesRetrofit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -170,6 +173,14 @@ class SenderoApp : Application() {
         scope.launch {
             com.escom.sendero_seguro.emergencias.ClasificadorIA1.cargar(this@SenderoApp)
             actualizarUmbralIA1()
+        }
+        // Y cada vez que cambia la cuenta con sesión (también al iniciar sesión por primera vez).
+        scope.launch {
+            identidad.config.observarTodo()
+                .map { it[ClavesConfig.USUARIO_ID] }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { if (it != null) actualizarUmbralIA1() }
         }
         ColaAlertaSyncWorker.programarInmediato(this)
         if (p12LocalHabilitado()) {

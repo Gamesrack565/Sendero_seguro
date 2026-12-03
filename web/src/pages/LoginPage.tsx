@@ -7,14 +7,17 @@ import { useSendero } from '../context/SenderoContext';
 
 // W-01. Inicio de sesión web (pág. 47, CU-02, RF-1, RF-2, P1)
 export const LoginPage: React.FC = () => {
-  const { login } = useSendero();
+  const { login, modoConectado } = useSendero();
   const navigate = useNavigate();
 
-  // Estado inicial alineado al mockup W-01 para ilustrar el control de perfil y permitir acceso rápido
-  const [identificador, setIdentificador] = useState('2023630417');
-  const [password, setPassword] = useState('Password123');
+  // En demostración el estado inicial sigue el mockup W-01 (perfil rechazado y accesos rápidos). Conectada al
+  // servidor, la pantalla empieza vacía y sin cuentas de prueba.
+  const [identificador, setIdentificador] = useState(modoConectado ? '' : '2023630417');
+  const [password, setPassword] = useState(modoConectado ? '' : 'Password123');
   const [errorMsg, setErrorMsg] = useState<string | null>(
-    'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
+    modoConectado
+      ? null
+      : 'Tu perfil es «Integrante». Esta consola solo admite Operador de atención y Administrador; usa la app móvil.'
   );
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
 
@@ -144,6 +147,7 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Accesos rápidos de demostración (todos con contraseña Password123) */}
+          {!modoConectado && (
           <div
             style={{
               borderTop: '1px solid var(--border-light)',
@@ -186,6 +190,7 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
           </div>
+          )}
         </div>
       </section>
 

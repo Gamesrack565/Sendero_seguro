@@ -91,6 +91,10 @@ import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.netty.EngineMain
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.server.response.respond
+import com.senderoseguro.server.plataforma.ErrorApi
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.http.content.singlePageApplication
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -245,6 +249,18 @@ fun Application.module() {
             val estadisticas = Estadisticas(baseDatos.dataSource)
             rutasEstadisticas(estadisticas, Exportacion(baseDatos.dataSource, estadisticas))
             if (modoDesarrollo) rutasDesarrollo(baseDatos.dataSource, dispersion, escalamiento, enlaces, tokens, sms, ia4)
+        }
+        // Consola web (PWA) en «/», si el jar la trae. Una ruta /api que no existe responde 404 en JSON, nunca
+        // index.html: este comodín pierde contra cualquier ruta real de la API.
+        route("/api/{...}") {
+            handle { call.respond(HttpStatusCode.NotFound, ErrorApi("NO_ENCONTRADO", "La ruta no existe")) }
+        }
+        if (Application::class.java.classLoader.getResource("consola/index.html") != null) {
+            singlePageApplication {
+                useResources = true
+                filesPath = "consola"
+                defaultPage = "index.html"
+            }
         }
     }
 }

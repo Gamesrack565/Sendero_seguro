@@ -9,6 +9,7 @@
     "dev:servidor": "vite --mode servidor-local",
     "dev:azure": "vite --mode servidor-azure",
     "build": "tsc -b && vite build",
+    "build:consola": "tsc -b && vite build --mode consola --outDir dist-consola",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

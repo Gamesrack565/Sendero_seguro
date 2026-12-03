@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-consola
 .env
 .env.local
 *.log

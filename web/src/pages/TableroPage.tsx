@@ -137,7 +137,8 @@ export const TableroPage: React.FC = () => {
     const baseTotal = registrosFiltrados.length || 1;
     const pctInternet = Math.round((cInternet / baseTotal) * 100);
     const pctMalla = Math.round((cMalla / baseTotal) * 100);
-    const pctSms = Math.max(0, 100 - pctInternet - pctMalla);
+    // Sin alertas no hay canal que mostrar: los tres quedan en 0 % (no «100 % SMS»).
+    const pctSms = registrosFiltrados.length ? Math.max(0, 100 - pctInternet - pctMalla) : 0;
 
     // Tipos más frecuentes
     const tipoMap = new Map<string, number>();

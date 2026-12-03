@@ -51,6 +51,24 @@ ktor {
     }
 }
 
+// La consola web (W-01 a W-10) va dentro del jar y el servidor la entrega en «/». Se compila solo al armar el jar.
+val consolaWeb by tasks.registering(Exec::class) {
+    val web = rootProject.layout.projectDirectory.dir("web")
+    workingDir = web.asFile
+    // En Windows npm es npm.cmd.
+    val npm = if (System.getProperty("os.name").lowercase().contains("windows")) "npm.cmd" else "npm"
+    commandLine(npm, "run", "build:consola")
+    inputs.dir(web.dir("src"))
+    inputs.files(web.file("package.json"), web.file("vite.config.ts"), web.file(".env.consola"), web.file("index.html"))
+    inputs.dir(web.dir("public"))
+    outputs.dir(web.dir("dist-consola"))
+}
+
+tasks.named<Jar>("shadowJar") {
+    dependsOn(consolaWeb)
+    from(rootProject.layout.projectDirectory.dir("web/dist-consola")) { into("consola") }
+}
+
 tasks.test {
     useJUnitPlatform()
 }

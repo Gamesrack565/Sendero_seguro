@@ -46,7 +46,9 @@ export const ModelosIaPage: React.FC = () => {
           <h1 className="page-title">Supervisión de modelos IA</h1>
         </div>
         <span className="page-subtitle">
-          Valores de ejemplo para el diseño · se calculan con{' '}
+          {conectado
+            ? 'Métricas del servidor: validación del entrenamiento y operación real · se calculan con'
+            : 'Valores de ejemplo para el diseño · se calculan con'}{' '}
           <span className="mono">retroalimentacion_ia</span>
         </span>
       </div>
