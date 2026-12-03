@@ -63,6 +63,8 @@ tags:
     description: P9 · feed comunitario y zonas de riesgo con los reportes publicados
   - name: Ruta segura
     description: P12 · ruta segura, grafo peatonal, paquetes de mapa offline, puntos de interés y zonas
+  - name: Modelos IA
+    description: W-10 · IA-1 a IA-4, su estado, umbrales, retroalimentación y pronóstico de riesgo
 
 security:
   - jwt: []
@@ -1964,6 +1966,99 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '409': { $ref: '#/components/responses/Duplicado' }
 
+  /ia/modelos:
+    get:
+      tags: [Modelos IA]
+      summary: Modelos IA-1 a IA-4 con sus métricas (W-10)
+      description: |
+        Solo Administrador. Cada modelo trae las métricas con que se validó al entrenarlo (`metricasValidacion`) y las
+        de operación de los últimos 30 días (`operacion`). `disponible` dice si este servidor trae el archivo del modelo.
+      x-proceso: P17
+      responses:
+        '200':
+          description: Modelos
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ModeloIa' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /ia/modelos/{id}:
+    patch:
+      tags: [Modelos IA]
+      summary: Cambia el estado, el umbral o los parámetros de un modelo (W-10)
+      description: |
+        Solo Administrador. Queda en la bitácora (`CAMBIAR_MODELO_IA`). `umbralConfianza` solo para IA-1 (0.50–0.95).
+        Parámetros que se pueden cambiar: `min_reportes_celda` (IA-2, 1–10), `umbral_aviso` (IA-3, 0.10–0.99) y
+        `timeout_ms` (IA-4, 20–2000). Activar un modelo deja el que estaba ACTIVO de la misma función EN_PRUEBA.
+      x-proceso: P17
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CambioModeloIa' } } }
+      responses:
+        '200': { description: Modelo cambiado, content: { application/json: { schema: { $ref: '#/components/schemas/ModeloIa' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: '`MODELO_NO_DISPONIBLE`: este servidor no trae el archivo del modelo que se quiere activar'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /ia/retroalimentacion:
+    get:
+      tags: [Modelos IA]
+      summary: Sugerencias recientes de los modelos y lo que decidió la persona (W-10)
+      description: Solo Administrador. De la más nueva a la más vieja.
+      x-proceso: P17
+      parameters:
+        - { name: codigo, in: query, schema: { type: string, enum: [IA-1, IA-2, IA-3, IA-4] } }
+        - { name: limite, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: Retroalimentación
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RetroalimentacionIa' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /ia/entrenamiento/ia-1:
+    get:
+      tags: [Modelos IA]
+      summary: Ejemplos para reentrenar IA-1
+      description: |
+        Solo Administrador. Relatos con su tipo elegido por la persona, solo de quien aceptó que sus datos se usen para
+        entrenar (`apta_entrenamiento`). No incluye quién los escribió. Se usan con `ia/entrenar.py`.
+      x-proceso: P17
+      responses:
+        '200':
+          description: Ejemplos
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EjemploEntrenamiento' } } } }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /ia/ia-1:
+    get:
+      tags: [Modelos IA]
+      summary: Umbral y estado vigentes de IA-1 para la app
+      description: |
+        Cualquier sesión. La app clasifica en el teléfono con su propio modelo y usa este umbral. Si el estado es
+        INACTIVO, la app no sugiere tipo.
+      x-proceso: P4
+      responses:
+        '200': { description: IA-1 vigente, content: { application/json: { schema: { $ref: '#/components/schemas/Ia1Vigente' } } } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+
+  /mapas/riesgo/pronostico:
+    get:
+      tags: [Modelos IA]
+      summary: Pronóstico de riesgo por celda de IA-2 (A-17)
+      description: |
+        Cualquier sesión. Celdas de la capa de riesgo vigente para una franja de 3 horas (0 = 00–03 h … 7 = 21–24 h,
+        hora de la Ciudad de México); sin `franja`, la actual. Sin capa generada responde `404 SIN_CAPA`.
+      x-proceso: P10
+      parameters:
+        - { name: franja, in: query, schema: { type: integer, minimum: 0, maximum: 7 } }
+      responses:
+        '200': { description: Pronóstico, content: { application/json: { schema: { $ref: '#/components/schemas/PronosticoRiesgo' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
 components:
   securitySchemes:
     jwt:
@@ -2200,6 +2295,12 @@ components:
         prioridad:
           type: integer
           description: prioridadIa (0–100) si IA-4 respondió; si no, se deriva de la prioridad del catálogo
+        prioridadFuente:
+          type: string
+          enum: [IA-4, CATALOGO]
+          description: De dónde salió `prioridad`
+        prioridadCatalogo: { type: [integer, 'null'], description: 'Prioridad del tipo en el catálogo (1 = máxima)' }
+        prioridadMotivos: { type: array, items: { type: string }, description: Por qué IA-4 le dio esa prioridad }
         canalRecepcion: { $ref: '#/components/schemas/CanalRecepcion' }
         activadaEn: { type: string, format: date-time }
         acuseLimiteEn: { type: [string, 'null'], format: date-time }
@@ -2987,6 +3088,10 @@ components:
               tamanoBytes: { type: integer }
         tipoSugeridoId: { type: integer }
         confianzaSugerencia: { type: number }
+        analisisIa:
+          oneOf:
+            - $ref: '#/components/schemas/AnalisisIa'
+            - type: 'null'
         decisiones:
           type: array
           items:
@@ -3269,3 +3374,120 @@ components:
         minLongitud: { type: number }
         maxLatitud: { type: number }
         maxLongitud: { type: number }
+
+    AnalisisIa:
+      type: object
+      description: IA-3. Solo sugiere; la decisión es del Administrador.
+      required: [modelo, probDuplicado, probDatosPersonales, probOfensivo, analizadoEn]
+      properties:
+        modelo: { type: string, example: moderacion-v2.0 }
+        probDuplicado: { type: number, minimum: 0, maximum: 1 }
+        duplicadoDeId: { type: [string, 'null'], format: uuid }
+        duplicadoDeFolio: { type: [string, 'null'] }
+        probDatosPersonales: { type: number, minimum: 0, maximum: 1 }
+        datosPersonales: { type: array, items: { type: string }, description: 'Qué se encontró: correo, teléfono, CURP…' }
+        fragmentoDatosPersonales: { type: [string, 'null'] }
+        probOfensivo: { type: number, minimum: 0, maximum: 1 }
+        ofensivo: { type: array, items: { type: string } }
+        fragmentoOfensivo: { type: [string, 'null'] }
+        sugerencia: { type: [string, 'null'] }
+        latenciaMs: { type: [integer, 'null'] }
+        analizadoEn: { type: string, format: date-time }
+
+    MetricasOperacionIa:
+      type: object
+      required: [sugerencias, aceptadas, aptasEntrenamiento]
+      properties:
+        sugerencias: { type: integer, description: Últimos 30 días }
+        aceptadas: { type: integer }
+        pctAceptadas: { type: [number, 'null'] }
+        latenciaMediaMs: { type: [number, 'null'] }
+        latenciaP95Ms: { type: [number, 'null'] }
+        pctRespaldo: { type: [number, 'null'], description: Porcentaje de veces que se usó el respaldo }
+        aptasEntrenamiento: { type: integer }
+
+    ModeloIa:
+      type: object
+      required: [id, codigo, nombre, identificador, ejecucion, estado, parametros, metricasValidacion, disponible, operacion]
+      properties:
+        id: { type: integer }
+        codigo: { type: string, enum: [IA-1, IA-2, IA-3, IA-4] }
+        nombre: { type: string }
+        identificador: { type: string, example: clasificador-v3.0 }
+        ejecucion: { type: string, enum: [TELEFONO, SERVIDOR, MIXTO] }
+        estado: { type: string, enum: [ACTIVO, EN_PRUEBA, INACTIVO] }
+        umbralConfianza: { type: [number, 'null'] }
+        parametros: { type: object, additionalProperties: true }
+        metricasValidacion:
+          type: object
+          additionalProperties: true
+          description: 'Métricas al entrenar, p. ej. f1Macro (IA-1), auc (IA-2), precisionDuplicados (IA-3), concordancia (IA-4); datos = sinteticos o reales'
+        entrenadoEn: { type: [string, 'null'], format: date-time }
+        proximoReentrenamientoEn: { type: [string, 'null'], format: date-time }
+        activadoEn: { type: [string, 'null'], format: date-time }
+        disponible: { type: boolean }
+        operacion: { $ref: '#/components/schemas/MetricasOperacionIa' }
+
+    CambioModeloIa:
+      type: object
+      properties:
+        estado: { type: string, enum: [ACTIVO, EN_PRUEBA, INACTIVO] }
+        umbralConfianza: { type: number, minimum: 0.5, maximum: 0.95 }
+        parametros: { type: object, additionalProperties: { type: number } }
+
+    RetroalimentacionIa:
+      type: object
+      required: [id, codigo, modelo, sugerencia, usoRespaldo, aptaEntrenamiento, creadaEn]
+      properties:
+        id: { type: integer }
+        codigo: { type: string, enum: [IA-1, IA-2, IA-3, IA-4] }
+        modelo: { type: string }
+        sugerencia: { type: string }
+        decisionHumana: { type: [string, 'null'] }
+        confianza: { type: [number, 'null'] }
+        aceptada: { type: [boolean, 'null'] }
+        latenciaMs: { type: [integer, 'null'] }
+        usoRespaldo: { type: boolean }
+        aptaEntrenamiento: { type: boolean }
+        creadaEn: { type: string, format: date-time }
+        folio: { type: [string, 'null'], description: Folio de la alerta o del reporte }
+
+    EjemploEntrenamiento:
+      type: object
+      required: [texto, codigo]
+      properties:
+        texto: { type: string }
+        codigo: { type: string, description: tipo_incidente.codigo elegido por la persona }
+
+    Ia1Vigente:
+      type: object
+      required: [identificador, estado, umbralConfianza]
+      properties:
+        identificador: { type: string }
+        estado: { type: string, enum: [ACTIVO, EN_PRUEBA, INACTIVO] }
+        umbralConfianza: { type: number }
+
+    CeldaPronostico:
+      type: object
+      required: [celda, latitud, longitud, riesgo, nivel, soloHistorico, reportes30d, motivos]
+      properties:
+        celda: { type: string, description: Geohash de 7 caracteres (~150 m) }
+        latitud: { type: number }
+        longitud: { type: number }
+        riesgo: { type: number, minimum: 0, maximum: 1, description: Probabilidad de un reporte en los próximos días }
+        nivel: { type: string, enum: [BAJO, MEDIO, ALTO] }
+        soloHistorico: { type: boolean, description: Pocos reportes en la celda; se muestra solo el histórico }
+        reportes30d: { type: integer }
+        motivos: { type: array, items: { type: string } }
+
+    PronosticoRiesgo:
+      type: object
+      required: [version, generadaEn, modelo, franja, horizonteDias, celdas, leyenda]
+      properties:
+        version: { type: integer, description: Versión de la capa de riesgo }
+        generadaEn: { type: string, format: date-time }
+        modelo: { type: string, example: riesgo-v2.0 }
+        franja: { type: integer, minimum: 0, maximum: 7 }
+        horizonteDias: { type: integer }
+        celdas: { type: array, items: { $ref: '#/components/schemas/CeldaPronostico' } }
+        leyenda: { type: string }
