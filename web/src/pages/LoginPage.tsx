@@ -53,7 +53,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="login-shell">
+    <main className="login-shell">
       {/* Panel izquierdo oscuro */}
       <section className="login-left">
         <div className="login-brand">
@@ -222,6 +222,6 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };
