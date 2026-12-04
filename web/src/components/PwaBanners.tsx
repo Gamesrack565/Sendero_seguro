@@ -179,6 +179,7 @@ export const PwaStatusBanners: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
+                  aria-label="Cerrar aviso"
                   onClick={dismissNeedRefresh}
                 >
                   <X size={14} />
@@ -191,13 +192,14 @@ export const PwaStatusBanners: React.FC = () => {
                 <CheckCircle2 size={16} color="#1e6b3a" />
                 <span>
                   {modoConectado
-                    ? 'App instalada: abre más rápido y recuerda tu sesión. Para recibir alertas necesita internet.'
+                    ? 'Consola guardada en este dispositivo: la próxima vez abre más rápido y recuerda tu sesión. Para recibir alertas necesita internet.'
                     : 'App lista para funcionar sin conexión (caché PWA instalada).'}
                 </span>
               </div>
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
+                aria-label="Cerrar aviso"
                 onClick={dismissOfflineReady}
               >
                 <X size={14} />

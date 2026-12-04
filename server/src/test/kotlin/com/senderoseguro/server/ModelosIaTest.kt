@@ -92,7 +92,12 @@ class ModelosIaTest : PruebaConBaseDatos() {
 
     @Test
     fun `IA-1 del servidor sugiere el tipo e IA-3 marca datos personales y duplicados`() {
-        val primero = reporte("me asaltaron con una navaja en la parada y me robaron el celular, el ratero se llama juan perez y su numero es 5512345678")
+        val textoPrimero = "me asaltaron con una navaja en la parada y me robaron el celular, el ratero se llama juan perez y su numero es 5512345678"
+        val textoSegundo = "nos asaltaron en la parada con navaja y se llevaron el celular"
+        // Los reportes de corridas anteriores siguen en la base; si alguno cayó a menos del radio, sería el duplicado
+        // más parecido. Se rechazan para que esta corrida compare solo contra el suyo.
+        sql("UPDATE reporte SET estado = 'RECHAZADO' WHERE descripcion IN (?, ?)", textoPrimero, textoSegundo)
+        val primero = reporte(textoPrimero)
         val id1 = UUID.fromString(primero.id)
         assertEquals(tipo("ASALTO_ROBO"), numero("SELECT tipo_sugerido_id FROM reporte WHERE id = ?", id1))
         assertEquals("t", texto("SELECT aceptada::text FROM retroalimentacion_ia WHERE reporte_id = ?", id1)?.take(1))
@@ -101,7 +106,7 @@ class ModelosIaTest : PruebaConBaseDatos() {
         assertTrue(m1.probDatosPersonales >= 0.9 && "teléfono" in m1.datosPersonales, m1.toString())
         assertTrue(m1.sugerencia!!.contains("datos personales"))
 
-        val segundo = reporte("nos asaltaron en la parada con navaja y se llevaron el celular", norteM = 40.0)
+        val segundo = reporte(textoSegundo, norteM = 40.0)
         val m2 = reportes.paraModerar(UUID.fromString(segundo.id)).analisisIa!!
         assertTrue(m2.probDuplicado >= 0.5, m2.toString())
         assertEquals(primero.folio, m2.duplicadoDeFolio)

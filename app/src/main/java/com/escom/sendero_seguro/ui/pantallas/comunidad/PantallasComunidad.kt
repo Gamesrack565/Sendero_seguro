@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.escom.sendero_seguro.mapas.remoto.CeldaPronosticoDto
+import com.escom.sendero_seguro.mapas.remoto.PronosticoRiesgoDto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -428,13 +430,31 @@ fun PantallaMapaCalor(
     miUbicacion: Punto?,
     actualizando: Boolean,
     onActualizar: () -> Unit,
-    onEvitar: (ZonaMapaDto) -> Unit
+    onEvitar: (ZonaMapaDto) -> Unit,
+    cargarPronostico: suspend (Int) -> PronosticoRiesgoDto
 ) {
     LaunchedEffect(Unit) { onActualizar() }
     var pronostico by rememberSaveable { mutableStateOf(false) }
-    var franja by remember { mutableFloatStateOf(7f) }
+    var franja by remember { mutableFloatStateOf((java.time.LocalTime.now().hour / 3).toFloat()) }
     var zonaId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val zonas = capa?.zonas.orEmpty()
+    var celdaId by rememberSaveable { mutableStateOf<String?>(null) }
+    // IA-2: se pide al servidor cada vez que cambia la franja. Sin red se queda la capa de reportes.
+    var prono by remember { mutableStateOf<PronosticoRiesgoDto?>(null) }
+    var pronoCargando by remember { mutableStateOf(false) }
+    var pronoError by remember { mutableStateOf(false) }
+    val franjaElegida = franja.toInt()
+    LaunchedEffect(pronostico, franjaElegida) {
+        if (!pronostico) return@LaunchedEffect
+        pronoCargando = true; pronoError = false
+        runCatching { cargarPronostico(franjaElegida) }
+            .onSuccess { prono = it }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pronoError = true; prono = null }
+        pronoCargando = false
+    }
+    val celdas = if (pronostico) prono?.celdas.orEmpty().filter { it.nivel != "BAJO" } else emptyList()
+    val celda = celdas.firstOrNull { it.celda == celdaId }
+    val usaPronostico = pronostico && prono != null
+    val zonas = if (usaPronostico) emptyList() else capa?.zonas.orEmpty()
     val zona = zonas.firstOrNull { it.id == zonaId }
     val centro = miUbicacion ?: zonas.firstOrNull()?.let { Punto(it.centroLatitud, it.centroLongitud) } ?: ZONA_SERVICIO
 
@@ -445,12 +465,20 @@ fun PantallaMapaCalor(
                 modifier = Modifier.fillMaxSize(),
                 zoom = 16.5,
                 marcadores = listOfNotNull(miUbicacion?.let { MarcadorMapa(it, "Tú") }),
-                poligonos = zonas.flatMap { z -> anillosDe(z.geometria).map { PoligonoMapa(it, z.nivel) } },
-                nota = capa?.let { "Capa v${it.version}" + (desdeCacheEnMs?.let { " · en caché" } ?: "") },
+                poligonos = zonas.flatMap { z -> anillosDe(z.geometria).map { PoligonoMapa(it, z.nivel) } } +
+                    celdas.map { PoligonoMapa(cuadroCelda(it), it.nivel) },
+                nota = if (usaPronostico) prono?.let { "Pronóstico IA-2 v${it.version}" }
+                    else capa?.let { "Capa v${it.version}" + (desdeCacheEnMs?.let { " · en caché" } ?: "") },
                 onToque = { p ->
-                    zonaId = zonas.firstOrNull { z -> anillosDe(z.geometria).any { dentro(p, it) } }?.id
-                        ?: zonas.minByOrNull { distanciaMetros(p, Punto(it.centroLatitud, it.centroLongitud)) }
-                            ?.takeIf { distanciaMetros(p, Punto(it.centroLatitud, it.centroLongitud)) < 250 }?.id
+                    if (usaPronostico) {
+                        celdaId = celdas.firstOrNull { dentro(p, cuadroCelda(it)) }?.celda
+                            ?: celdas.minByOrNull { distanciaMetros(p, Punto(it.latitud, it.longitud)) }
+                                ?.takeIf { distanciaMetros(p, Punto(it.latitud, it.longitud)) < 150 }?.celda
+                    } else {
+                        zonaId = zonas.firstOrNull { z -> anillosDe(z.geometria).any { dentro(p, it) } }?.id
+                            ?: zonas.minByOrNull { distanciaMetros(p, Punto(it.centroLatitud, it.centroLongitud)) }
+                                ?.takeIf { distanciaMetros(p, Punto(it.centroLatitud, it.centroLongitud)) < 250 }?.id
+                    }
                 }
             )
             Column(Modifier.padding(12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -467,7 +495,13 @@ fun PantallaMapaCalor(
                             colors = SliderDefaults.colors(thumbColor = Malva, activeTrackColor = Malva)
                         )
                         Text(
-                            "El pronóstico IA-2 todavía no está publicado. Se muestra la capa de reportes de 30 días.",
+                            when {
+                                pronoCargando && prono == null -> "Consultando el pronóstico de IA-2…"
+                                pronoError -> "No se pudo consultar el pronóstico IA-2 (necesita internet). Se muestra la capa de reportes de 30 días."
+                                prono != null && celdas.isEmpty() -> "IA-2 no prevé zonas de riesgo medio o alto en esta franja."
+                                prono != null -> "${celdas.size} ${if (celdas.size == 1) "zona" else "zonas"} con riesgo medio o alto previsto en los próximos ${prono!!.horizonteDias} días."
+                                else -> ""
+                            },
                             style = MaterialTheme.typography.bodySmall, color = TextoSecundario
                         )
                     }
@@ -489,6 +523,16 @@ fun PantallaMapaCalor(
         }
         Column(Modifier.fillMaxWidth().background(Superficie).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
+                celda != null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ChipRiesgo(nivelDe(celda.nivel))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Pronóstico IA-2 · ${"%02d:00–%02d:00".format(franjaElegida * 3, franjaElegida * 3 + 3)}", style = MaterialTheme.typography.titleMedium, color = Tinta)
+                    }
+                    celda.motivos.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = Tinta) }
+                    if (celda.soloHistorico) Text("Pocos reportes en esta zona: se muestra solo el histórico.", style = MaterialTheme.typography.bodySmall, color = TextoSecundario)
+                }
+                usaPronostico -> NotaPie("Toca una zona para ver por qué IA-2 prevé ese riesgo. ${prono!!.leyenda}")
                 zona != null -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChipRiesgo(nivelDe(zona.nivel))
@@ -511,6 +555,15 @@ fun PantallaMapaCalor(
             }
         }
     }
+}
+
+/** Cuadro de la celda geohash de 7 caracteres (~150 m de lado: 0.001373° de latitud y de longitud). */
+private fun cuadroCelda(c: CeldaPronosticoDto): List<Punto> {
+    val m = 0.0006866
+    return listOf(
+        Punto(c.latitud - m, c.longitud - m), Punto(c.latitud - m, c.longitud + m),
+        Punto(c.latitud + m, c.longitud + m), Punto(c.latitud + m, c.longitud - m)
+    )
 }
 
 /** Punto dentro de un anillo (ray casting). */

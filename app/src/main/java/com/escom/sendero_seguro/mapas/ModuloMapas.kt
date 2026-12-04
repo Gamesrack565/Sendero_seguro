@@ -121,6 +121,10 @@ class ModuloMapas(context: Context, private val api: MapasApi) {
         }
     }
 
+    /** Pronóstico de IA-2 de una franja. Necesita conexión: no se guarda en caché porque cambia con cada capa. */
+    suspend fun pronostico(franja: Int): com.escom.sendero_seguro.mapas.remoto.PronosticoRiesgoDto =
+        withContext(Dispatchers.IO) { api.pronostico(franja) }
+
     suspend fun obtenerGrafoOfflineP7(): GrafoOfflineP7? = withContext(Dispatchers.IO) {
         val local = cacheDao.obtenerPorTesela(CLAVE_GRAFO) ?: return@withContext null
         val bytes = local.grafo ?: return@withContext null

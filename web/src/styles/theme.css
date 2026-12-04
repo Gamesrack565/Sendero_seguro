@@ -1,9 +1,9 @@
 /* Misma paleta y tipos que la app Android (E3 · Diseño de Entradas y Salidas, app/.../ui/theme):
    rojo = emergencia y acción · amarillo = aviso y apoyo · lila = IA y selección · malva = secundario. */
-@font-face { font-family: 'Archivo'; src: url('/fonts/archivo.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains_mono.ttf') format('truetype'); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: 'Archivo'; src: url('/fonts/archivo.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains_mono.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
 
 :root {
   /* Paleta del diseño de E/S del E3 (vistas W-01 a W-10). */

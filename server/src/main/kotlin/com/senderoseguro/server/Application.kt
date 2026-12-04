@@ -76,6 +76,7 @@ import com.senderoseguro.server.plataforma.configurarErrores
 import com.senderoseguro.server.plataforma.configurarLogs
 import com.senderoseguro.server.plataforma.configurarSeguridad
 import com.senderoseguro.server.plataforma.configurarSerializacion
+import com.senderoseguro.server.plataforma.configurarEntregaConsola
 import com.senderoseguro.server.plataforma.problemasDeArranque
 import com.senderoseguro.server.plataforma.rutasSalud
 import com.senderoseguro.server.sincronizacion.ManejadorSync
@@ -216,6 +217,7 @@ fun Application.module() {
     )
 
     configurarSerializacion()
+    configurarEntregaConsola()
     configurarLogs()
     configurarCors(origenesPermitidos(config))
     configurarErrores()

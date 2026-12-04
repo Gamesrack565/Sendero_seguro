@@ -664,7 +664,8 @@ fun NavegacionApp(
                             runCatching { app.mapas.sincronizar() }
                         }
                     },
-                    onEvitar = { nav.navigate(Pantalla.A18.ruta) }
+                    onEvitar = { nav.navigate(Pantalla.A18.ruta) },
+                    cargarPronostico = { franja -> app.mapas.pronostico(franja) }
                 )
             }
             composable(Pantalla.A18.ruta) {

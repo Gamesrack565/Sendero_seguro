@@ -85,6 +85,30 @@ data class PaqueteMapaDto(
     val publicadoEn: String,
 )
 
+/** Pronóstico de IA-2 por celda de ~150 m (geohash de 7) para una franja de 3 horas. */
+@Serializable
+data class PronosticoRiesgoDto(
+    val version: Int,
+    val generadaEn: String,
+    val modelo: String,
+    val franja: Int,
+    val horizonteDias: Int,
+    val celdas: List<CeldaPronosticoDto> = emptyList(),
+    val leyenda: String = "",
+)
+
+@Serializable
+data class CeldaPronosticoDto(
+    val celda: String,
+    val latitud: Double,
+    val longitud: Double,
+    val riesgo: Double,
+    val nivel: String,
+    val soloHistorico: Boolean = false,
+    val reportes30d: Int = 0,
+    val motivos: List<String> = emptyList(),
+)
+
 @Serializable
 data class Ia1VigenteDto(val identificador: String, val estado: String, val umbralConfianza: Double)
 
@@ -94,6 +118,10 @@ interface MapasApi {
 
     @GET("mapa-calor")
     suspend fun mapaCalor(@Query("periodo") periodo: Int): Response<CapaRiesgoDto>
+
+    /** IA-2: pronóstico de riesgo de la franja (0 = 00–03 h … 7 = 21–24 h). */
+    @GET("mapas/riesgo/pronostico")
+    suspend fun pronostico(@Query("franja") franja: Int): PronosticoRiesgoDto
 
     @GET("grafo")
     suspend fun grafo(

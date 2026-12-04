@@ -19,8 +19,8 @@ android {
         applicationId = "com.escom.sendero_seguro"
         minSdk = 26 // Android 8.0 (RNF14, dispositivo.android_api >= 26)
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.4.1"
+        versionCode = 6
+        versionName = "0.4.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"\"")
