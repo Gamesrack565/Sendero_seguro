@@ -351,8 +351,9 @@ export async function cargarCatalogo(esAdmin: boolean): Promise<CatalogoCargado>
             orden: p.orden,
             destino_tipo: p.destinoTipo as ReglaCanalizacion['pasos'][number]['destino_tipo'],
             corporacion_id: p.corporacionId,
+            operador_id: p.operadorId,
             etiqueta_destino:
-              p.corporacion ?? (p.destinoTipo === 'COORDINADOR_CIRCULO' ? 'Coordinador del círculo' : p.destinoTipo === 'OPERADOR' ? 'Operador de guardia' : p.destinoTipo),
+              p.corporacion ?? (p.destinoTipo === 'COORDINADOR_CIRCULO' ? 'Coordinador del círculo de la emisora' : p.destinoTipo === 'OPERADOR' ? 'Operador de guardia' : p.destinoTipo),
           })),
         });
       }
@@ -386,7 +387,11 @@ export async function guardarRegla(numero: number, codigo: string, r: Omit<Regla
   await api('PUT', `/catalogo/versiones/${numero}/reglas/${encodeURIComponent(codigo)}`, {
     corporacionId: r.corporacion_destino_id,
     tiempoMaxAcuseSeg: r.tiempo_max_acuse_seg,
-    pasos: r.pasos.map((p) => ({ destinoTipo: p.destino_tipo, corporacionId: p.corporacion_id ?? null })),
+    pasos: r.pasos.map((p) => ({
+      destinoTipo: p.destino_tipo,
+      corporacionId: p.destino_tipo === 'CORPORACION' ? p.corporacion_id ?? null : null,
+      operadorId: p.destino_tipo === 'OPERADOR' ? p.operador_id ?? null : null,
+    })),
   });
 }
 export async function publicarVersion(numero: number): Promise<void> {
@@ -424,7 +429,7 @@ function unidadDe(u: UnidadJson, tipos: TipoIncidenteVersion[]): UnidadAtencion 
     ultima_latitud: u.latitud ?? 19.5047,
     ultima_longitud: u.longitud ?? -99.1468,
     ultima_ubicacion_texto: u.ubicacionEn ? haceTexto(u.ubicacionEn) : 'sin ubicación',
-    atiende_resumen: Array.from(cats).join(', ') || u.tipos.join(', ') || '—',
+    atiende_resumen: Array.from(cats).join(', ') || u.tipos.join(', ') || 'Todos los tipos',
     tipos_incidente_ids: ids,
     operadores_nombres: ops.length ? ops.map((o) => o.nombre) : ['Sin asignar'],
     operadores_ids: ops.map((o) => o.usuarioId),
@@ -627,16 +632,40 @@ export async function cargarAlertaCompleta(id: string): Promise<Alerta | null> {
   return alertaDe(det, det, tl?.eventos ?? []);
 }
 
+/** Recorre todas las páginas de /alertas con los filtros dados (máximo 25 páginas de 200). */
+async function todasLasAlertas(filtros: string): Promise<AlertaResumenJson[]> {
+  const todas: AlertaResumenJson[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < 25; i++) {
+    const q: string = `/alertas?limite=200${filtros}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const pagina: Pagina<AlertaResumenJson> | null = await api<Pagina<AlertaResumenJson>>('GET', q);
+    todas.push(...(pagina?.elementos ?? []));
+    cursor = pagina?.siguienteCursor ?? null;
+    if (!cursor) break;
+  }
+  return todas;
+}
+
 /**
- * Lista de alertas (hasta 200, de la más nueva a la más vieja). Las activas se piden completas
- * (detalle + línea de tiempo); las demás quedan con el resumen y se completan al abrirlas.
+ * Todas las alertas activas y todas las de los últimos 30 días (de la más nueva a la más vieja), para la cola
+ * y el tablero. Las activas se piden completas (detalle + línea de tiempo); las demás quedan con el resumen y
+ * se completan al abrirlas.
  */
 export async function cargarAlertas(): Promise<Alerta[]> {
-  const pagina = await api<Pagina<AlertaResumenJson>>('GET', '/alertas?limite=200');
-  const lista = pagina?.elementos ?? [];
+  const desde = new Date();
+  desde.setHours(0, 0, 0, 0);
+  desde.setDate(desde.getDate() - 29);
+  const [activas, recientes] = await Promise.all([
+    todasLasAlertas('&estado=ACTIVAS'),
+    todasLasAlertas(`&desde=${encodeURIComponent(desde.toISOString())}`),
+  ]);
+  const porId = new Map<string, AlertaResumenJson>();
+  [...activas, ...recientes].forEach((r) => porId.set(r.id, r));
+  const lista = [...porId.values()].sort((x, y) => (x.activadaEn < y.activadaEn ? 1 : -1));
   return Promise.all(
     lista.map(async (r) => {
-      if (!ACTIVAS.includes(r.estado as AlertaEstado)) return alertaDe(r);
+      // ATENDIDA también va completa: falta cerrarla y el cierre necesita el acuse y la asignación.
+      if (!ACTIVAS.includes(r.estado as AlertaEstado) && r.estado !== 'ATENDIDA') return alertaDe(r);
       try {
         return (await cargarAlertaCompleta(r.id)) ?? alertaDe(r);
       } catch {
@@ -747,6 +776,33 @@ export async function cargarBitacora(usuarios: Usuario[]): Promise<{ entradas: E
   return { entradas, integra: verif ? verif.integra : null };
 }
 
+// ---------- Capa de riesgo IA-2 (mapa operativo) ----------
+
+export interface CeldaRiesgo {
+  celda: string;
+  latitud: number;
+  longitud: number;
+  riesgo: number;
+  nivel: 'ALTO' | 'MEDIO' | 'BAJO';
+  soloHistorico: boolean;
+  reportes30d: number;
+  motivos: string[];
+}
+export interface CapaRiesgo {
+  version: number;
+  modelo: string;
+  franja: number;
+  celdas: CeldaRiesgo[];
+}
+/** Pronóstico IA-2 vigente para la franja horaria actual. Null si todavía no hay capa. */
+export async function cargarCapaRiesgo(): Promise<CapaRiesgo | null> {
+  try {
+    return await api<CapaRiesgo>('GET', '/mapas/riesgo/pronostico');
+  } catch {
+    return null;
+  }
+}
+
 // ---------- Tablero (W-04) ----------
 
 /** Mediana de segundos al acuse de los últimos `dias` días, calculada por el servidor. */
@@ -757,6 +813,28 @@ export async function cargarMedianaAcuse(dias = 30): Promise<number | null> {
   const f = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const r = await api<{ medianaAcuseSeg?: number | null }>('GET', `/estadisticas/alertas?desde=${f(desde)}&hasta=${f(hoy)}`);
   return r?.medianaAcuseSeg ?? null;
+}
+
+/**
+ * Descarga el CSV (X-02) o el PDF (X-03) que arma el servidor para los últimos `dias` días, con el tipo elegido.
+ * El servidor lo registra en la bitácora como EXPORTAR_ESTADISTICAS. Regresa el nombre del archivo.
+ */
+export async function descargarEstadisticas(formato: 'csv' | 'pdf', dias: number, tipoIncidenteId?: number): Promise<string> {
+  const hoy = new Date();
+  const desde = new Date(hoy);
+  desde.setDate(desde.getDate() - (dias - 1));
+  const f = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const tipo = tipoIncidenteId != null ? `&tipoIncidenteId=${tipoIncidenteId}` : '';
+  const { blob, nombre } = await consolaApi.descargar(`/estadisticas/exportar?formato=${formato}&desde=${f(desde)}&hasta=${f(hoy)}${tipo}`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return nombre;
 }
 
 /** Registros del tablero calculados a partir de las alertas de los últimos 30 días. */

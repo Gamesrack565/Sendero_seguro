@@ -179,6 +179,12 @@ class EnvioAvisos(
                 Mensaje(id, "SMS", telefono, "Sendero Seguro", Textos.sms(a.contexto))
             }
         }
+        // Las cuentas y contactos de la demostración usan números que nadie tiene: no se manda nada al proveedor.
+        if (mensaje.canal == "SMS" && esNumeroDemostracion(mensaje.destino)) {
+            return dataSource.transaccion {
+                descartar(it, a, a.reintentos, "Número de demostración: el SMS no se envía", avisar = false)
+            }
+        }
         val proveedor = if (mensaje.canal == "PUSH") push else sms
         pausas[proveedor.nombre]?.takeIf { it.isAfter(Instant.now()) }?.let { hasta ->
             return dataSource.connection.use { posponer(it, id, hasta, null) }
@@ -377,3 +383,7 @@ class EnvioAvisos(
         val SOLO_ALERTA_ACTIVA = setOf("ALERTA_PRIORITARIA", "ALERTA_INFORMATIVA", "ESCALAMIENTO", "SIN_ACUSE")
     }
 }
+
+/** 55 0000 0000 a 55 0000 0999: reservados para la demostración (en México ningún número local empieza con 0). */
+internal fun esNumeroDemostracion(telefono: String): Boolean =
+    telefono.filter { it.isDigit() }.takeLast(10).startsWith("5500000")

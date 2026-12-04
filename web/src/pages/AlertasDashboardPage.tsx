@@ -126,7 +126,7 @@ export const AlertasDashboardPage: React.FC = () => {
         <div className="page-header-left">
           <h1 className="page-title">Alertas activas</h1>
           <span className="page-subtitle mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            {wsConnected ? <Wifi size={14} color="#7392b5" /> : <WifiOff size={14} color="#8350c4" />}
+            {wsConnected ? <Wifi size={14} color="#1e6b3a" /> : <WifiOff size={14} color="#a1141c" />}
             Actualizado en vivo · {liveTime}
           </span>
         </div>
@@ -261,11 +261,11 @@ export const AlertasDashboardPage: React.FC = () => {
                       alignItems: 'flex-start',
                       gap: 14,
                       padding: '15px 18px',
-                      borderBottom: '1px solid #e6f0f6',
+                      borderBottom: '1px solid #efede8',
                       cursor: 'pointer',
                       transition: 'background 0.12s ease',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f2f8fb')}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f8f7f4')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     {/* Caja de puntaje IA-4 o catálogo */}
@@ -324,7 +324,7 @@ export const AlertasDashboardPage: React.FC = () => {
                       style={{
                         fontSize: 16,
                         fontWeight: 800,
-                        color: alerta.estado === 'ESCALADA' ? '#8350c4' : 'var(--text-primary)',
+                        color: alerta.estado === 'ESCALADA' ? '#a1141c' : 'var(--text-primary)',
                         flexShrink: 0,
                       }}
                     >
@@ -342,7 +342,7 @@ export const AlertasDashboardPage: React.FC = () => {
               padding: '12px 18px',
               fontSize: 12,
               color: 'var(--text-secondary)',
-              background: '#f5fafc',
+              background: '#f8f7f4',
             }}
           >
             Si el servicio de IA no responde en <span className="mono">200 ms</span>, la cola se

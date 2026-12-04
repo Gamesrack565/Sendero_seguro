@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Alerta, UnidadAtencion } from '../types/domain';
+import { apiConfig } from '../services/apiClient';
+import { CapaRiesgo, cargarCapaRiesgo } from '../services/servidor';
+
+// Conectada al servidor la consola usa solo el mapa real (OSM) con la capa IA-2 vigente; el croquis
+// «Operativo» queda para el modo de demostración sin servidor.
+const CONECTADO = !apiConfig.useMock;
+const COLOR_NIVEL: Record<string, string> = { ALTO: '#a1141c', MEDIO: '#e07b1a', BAJO: '#f2c75c' };
 
 interface OperationalMapProps {
   mode: 'dashboard' | 'trajectory' | 'public';
@@ -14,10 +21,10 @@ interface OperationalMapProps {
 
 function getMarkerColor(alerta: Alerta): string {
   const score = alerta.prioridad_ia ?? (6 - alerta.prioridad_catalogo) * 20;
-  if (score >= 80) return '#402b47';
-  if (score >= 60) return '#8350c4';
-  if (score >= 35) return '#7392b5';
-  return '#9ab4cc';
+  if (score >= 80) return '#a1141c';
+  if (score >= 60) return '#e07b1a';
+  if (score >= 35) return '#f2c75c';
+  return '#9a9893';
 }
 
 export const OperationalMap: React.FC<OperationalMapProps> = ({
@@ -28,7 +35,21 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
   height = 420,
   onSelectAlerta,
 }) => {
-  const [viewMode, setViewMode] = useState<'operativo' | 'osm'>('operativo');
+  const [viewMode, setViewMode] = useState<'operativo' | 'osm'>(CONECTADO ? 'osm' : 'operativo');
+  const [capa, setCapa] = useState<CapaRiesgo | null>(null);
+
+  useEffect(() => {
+    if (!CONECTADO || mode !== 'dashboard') return;
+    let vivo = true;
+    const cargar = () => cargarCapaRiesgo().then((c) => vivo && setCapa(c));
+    cargar();
+    // La franja cambia cada 3 h y la capa se regenera de noche: basta con refrescarla cada 10 min.
+    const t = setInterval(cargar, 10 * 60 * 1000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [mode]);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
 
@@ -54,22 +75,45 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
     leafletMapRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap · Capa riesgo v42',
+      attribution: CONECTADO
+        ? `&copy; OpenStreetMap${capa ? ` · capa de riesgo v${capa.version}` : ''}`
+        : '&copy; OpenStreetMap · Capa riesgo v42',
       maxZoom: 19,
     }).addTo(map);
 
     // Capa de riesgo predictivo v42 (celda ~150 m en Metro Politécnico / Wilfrido Massieu)
-    if (mode === 'dashboard') {
+    if (mode === 'dashboard' && CONECTADO) {
+      // Celdas IA-2 de nivel MEDIO o ALTO (geohash de 7 = ~150 m). Las BAJO no se dibujan para no tapar el mapa.
+      (capa?.celdas ?? [])
+        .filter((c) => c.nivel !== 'BAJO')
+        .forEach((c) => {
+          const color = COLOR_NIVEL[c.nivel];
+          L.circle([c.latitud, c.longitud], {
+            radius: 80,
+            color,
+            weight: 1.2,
+            fillColor: color,
+            fillOpacity: c.nivel === 'ALTO' ? 0.3 : 0.22,
+          })
+            .bindPopup(
+              `<strong>Riesgo ${c.nivel} · ${Math.round(c.riesgo * 100)} %</strong><br/>${c.motivos.join('<br/>')}` +
+                (c.soloHistorico ? '<br/><em>Solo histórico (pocos reportes)</em>' : '')
+            )
+            .addTo(map);
+        });
+    }
+    if (mode === 'dashboard' && !CONECTADO) {
       L.circle([19.5041, -99.1468], {
         radius: 190,
-        color: '#8350c4',
+        color: '#a1141c',
         weight: 1.5,
-        fillColor: '#8350c4',
+        fillColor: '#a1141c',
         fillOpacity: 0.24,
       })
         .bindPopup('<strong>Zona de riesgo ALTO · IA-2 v42</strong><br/>Salida Metro Politécnico (21–24 h)')
         .addTo(map);
-
+    }
+    if (mode === 'dashboard') {
       alertas.forEach((a) => {
         const pt = a.ubicaciones[a.ubicaciones.length - 1];
         if (!pt) return;
@@ -89,7 +133,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
       if (unit) {
         const unitIcon = L.divIcon({
           className: 'custom-unit-badge',
-          html: `<div style="background:#262423;color:#c9e0eb;font-weight:700;font-size:11px;padding:4px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(38,36,35,0.3);">${unit.nombre}</div>`,
+          html: `<div style="background:#1d4e89;color:#ffffff;font-weight:700;font-size:11px;padding:4px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(38,36,35,0.3);">${unit.nombre}</div>`,
           iconSize: [54, 24],
           iconAnchor: [27, 12],
         });
@@ -98,7 +142,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
     } else if (selectedAlerta) {
       const pts: [number, number][] = selectedAlerta.ubicaciones.map((u) => [u.latitud, u.longitud]);
       if (pts.length > 1) {
-        L.polyline(pts, { color: '#8350c4', weight: 3, dashArray: '6 6', opacity: 0.85 }).addTo(map);
+        L.polyline(pts, { color: '#a1141c', weight: 3, dashArray: '6 6', opacity: 0.85 }).addTo(map);
       }
       pts.forEach((p, idx) => {
         const isLast = idx === pts.length - 1;
@@ -106,7 +150,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           radius: isLast ? 9 : 4.5,
           color: '#ffffff',
           weight: isLast ? 3 : 1.5,
-          fillColor: '#8350c4',
+          fillColor: '#a1141c',
           fillOpacity: isLast ? 1 : 0.45 + idx * 0.12,
         }).addTo(map);
       });
@@ -114,9 +158,9 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
       if (lastLoc && mode === 'trajectory') {
         L.circle([lastLoc.latitud, lastLoc.longitud], {
           radius: lastLoc.precision_m,
-          color: '#8350c4',
+          color: '#a1141c',
           weight: 1,
-          fillColor: '#8350c4',
+          fillColor: '#a1141c',
           fillOpacity: 0.16,
         }).addTo(map);
 
@@ -124,7 +168,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         const unitLon = unit?.ultima_longitud ?? lastLoc.longitud + 0.0032;
         const unitIcon = L.divIcon({
           className: 'custom-unit-badge',
-          html: `<div style="background:#262423;color:#c9e0eb;font-weight:700;font-size:11px;padding:4px 9px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(38,36,35,0.3);">${selectedAlerta.unidad_asignada_nombre} · ${selectedAlerta.distancia_m} m</div>`,
+          html: `<div style="background:#1d4e89;color:#ffffff;font-weight:700;font-size:11px;padding:4px 9px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(38,36,35,0.3);">${selectedAlerta.unidad_asignada_nombre} · ${selectedAlerta.distancia_m} m</div>`,
           iconSize: [108, 24],
           iconAnchor: [54, 12],
         });
@@ -136,7 +180,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
       map.remove();
       leafletMapRef.current = null;
     };
-  }, [viewMode, mode, alertas, selectedAlerta, unit, onSelectAlerta]);
+  }, [viewMode, mode, alertas, selectedAlerta, unit, onSelectAlerta, capa]);
 
   const lastLoc = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
 
@@ -148,7 +192,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         borderRadius: 14,
         overflow: 'hidden',
         border: '1px solid var(--border-light)',
-        background: '#d8e9f2',
+        background: '#e5e5e3',
       }}
     >
       {/* Encabezado flotante superior */}
@@ -157,7 +201,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           style={{
             position: 'absolute',
             top: 12,
-            left: 12,
+            left: CONECTADO ? 54 : 12,
             zIndex: 500,
             background: '#ffffff',
             padding: '6px 12px',
@@ -168,12 +212,16 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
             boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
           }}
         >
-          Mapa operativo · capa de riesgo v42
+          {CONECTADO
+            ? capa
+              ? `Mapa operativo · capa de riesgo IA-2 v${capa.version}`
+              : 'Mapa operativo'
+            : 'Mapa operativo · capa de riesgo v42'}
         </div>
       )}
 
       {/* Selector Operativo / OSM real */}
-      {mode !== 'public' && (
+      {mode !== 'public' && !CONECTADO && (
         <div
           style={{
             position: 'absolute',
@@ -198,8 +246,8 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               fontSize: 11,
               fontWeight: 700,
               cursor: 'pointer',
-              background: viewMode === 'operativo' ? '#402b47' : 'transparent',
-              color: viewMode === 'operativo' ? '#ffffff' : '#4e5868',
+              background: viewMode === 'operativo' ? '#14171f' : 'transparent',
+              color: viewMode === 'operativo' ? '#ffffff' : '#5a5a5a',
             }}
           >
             Operativo
@@ -214,8 +262,8 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               fontSize: 11,
               fontWeight: 700,
               cursor: 'pointer',
-              background: viewMode === 'osm' ? '#402b47' : 'transparent',
-              color: viewMode === 'osm' ? '#ffffff' : '#4e5868',
+              background: viewMode === 'osm' ? '#14171f' : 'transparent',
+              color: viewMode === 'osm' ? '#ffffff' : '#5a5a5a',
             }}
           >
             OSM real
@@ -233,7 +281,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           aria-label="Mapa operativo de Sendero Seguro"
         >
           {/* Fondo cartográfico estilizado en Pale Sky */}
-          <rect width="500" height="380" fill="#d8e9f2" />
+          <rect width="500" height="380" fill="#e5e5e3" />
 
           {/* Vialidades principales (Wilfrido Massieu, Av. IPN, Juan de Dios Bátiz) */}
           <path
@@ -265,17 +313,17 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           {mode === 'dashboard' && (
             <>
               {/* Halo de zona de riesgo ALTO v42 en Deep Lilac */}
-              <circle cx="210" cy="156" r="76" fill="#8350c4" fillOpacity="0.22" />
-              <circle cx="210" cy="156" r="42" fill="#8350c4" fillOpacity="0.14" />
+              <circle cx="210" cy="156" r="76" fill="#a1141c" fillOpacity="0.22" />
+              <circle cx="210" cy="156" r="42" fill="#a1141c" fillOpacity="0.14" />
 
               {/* Etiqueta de unidad operativa en Shadow Grey + Pale Sky */}
               <g transform="translate(362, 76)">
-                <rect width="58" height="26" rx="6" fill="#262423" />
+                <rect width="58" height="26" rx="6" fill="#14171f" />
                 <text
                   x="29"
                   y="17"
                   textAnchor="middle"
-                  fill="#c9e0eb"
+                  fill="#e3e0da"
                   fontSize="12"
                   fontWeight="700"
                   fontFamily="JetBrains Mono, monospace"
@@ -339,12 +387,12 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
                 if (isLast) {
                   return (
                     <g key={pt.id}>
-                      <circle cx={cx} cy={cy} r="22" fill="#8350c4" fillOpacity="0.2" />
+                      <circle cx={cx} cy={cy} r="22" fill="#a1141c" fillOpacity="0.2" />
                       <circle
                         cx={cx}
                         cy={cy}
                         r="9.5"
-                        fill="#8350c4"
+                        fill="#a1141c"
                         stroke="#ffffff"
                         strokeWidth="3"
                       />
@@ -357,7 +405,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
                     cx={cx}
                     cy={cy}
                     r={4.2 + idx * 0.5}
-                    fill="#8350c4"
+                    fill="#a1141c"
                     fillOpacity={0.35 + idx * 0.14}
                   />
                 );
@@ -365,12 +413,12 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
 
               {mode === 'trajectory' && (
                 <g transform="translate(348, 66)">
-                  <rect width="102" height="28" rx="6" fill="#262423" />
+                  <rect width="102" height="28" rx="6" fill="#14171f" />
                   <text
                     x="51"
                     y="18"
                     textAnchor="middle"
-                    fill="#c9e0eb"
+                    fill="#e3e0da"
                     fontSize="12"
                     fontWeight="700"
                     fontFamily="JetBrains Mono, monospace"

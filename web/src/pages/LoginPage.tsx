@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
-import { ShieldLogo } from '../components/ShieldLogo';
+import { AlcorLogo } from '../components/AlcorLogo';
 import { PwaInstallButton } from '../components/PwaBanners';
 import { useSendero } from '../context/SenderoContext';
 
@@ -57,8 +57,7 @@ export const LoginPage: React.FC = () => {
       {/* Panel izquierdo oscuro */}
       <section className="login-left">
         <div className="login-brand">
-          <ShieldLogo size={38} />
-          <span>Sendero Seguro</span>
+          <AlcorLogo forma="completo" alto={92} sobreOscuro />
         </div>
 
         <div className="login-hero">
@@ -80,7 +79,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleSubmit} noValidate>
             <div className="form-field">
               <label htmlFor="login-id" className="form-label">
-                Usuario (n.º de empleado o teléfono)
+                Usuario (n.º de empleado, teléfono o correo)
               </label>
               <input
                 id="login-id"
@@ -88,7 +87,7 @@ export const LoginPage: React.FC = () => {
                 className="form-input mono"
                 value={identificador}
                 onChange={(e) => setIdentificador(e.target.value)}
-                placeholder="Ej. E-48211 o 5598765432"
+                placeholder="Ej. E-48211, 5598765432 o nombre@ipn.mx"
                 autoComplete="username"
                 required
               />
@@ -198,7 +197,7 @@ export const LoginPage: React.FC = () => {
         <div className="modal-backdrop" onClick={() => setShowRecoveryModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-              <KeyRound size={20} color="#402b47" />
+              <KeyRound size={20} color="#14171f" />
               <h3 style={{ margin: 0, fontSize: 18 }}>Recuperación de acceso</h3>
             </div>
             <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.5 }}>

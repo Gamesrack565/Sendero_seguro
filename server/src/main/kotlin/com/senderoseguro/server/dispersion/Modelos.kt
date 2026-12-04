@@ -119,6 +119,8 @@ data class AlertaDetalle(
     val nivelBateria: Int? = null,
     val coaccionDetectada: Boolean? = null,
     val prioridadFuente: String = "CATALOGO",
+    /** La prioridad del catálogo (1 = máxima), la que se usa si IA-4 no responde. */
+    val prioridadCatalogo: Int? = null,
     val prioridadMotivos: List<String> = emptyList(),
     val asignaciones: List<AsignacionJson> = emptyList(),
     val registradaEn: String,

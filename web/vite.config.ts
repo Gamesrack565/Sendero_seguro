@@ -18,8 +18,11 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         includeAssets: [
-          'favicon.svg',
-          'maskable-icon.svg',
+          'favicon.png',
+          'alcor-mark.png',
+          'alcor-mark-blanco.png',
+          'alcor-logo.png',
+          'alcor-logo-blanco.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -36,8 +39,8 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           display: 'standalone',
           orientation: 'any',
-          theme_color: '#262423',
-          background_color: '#edf4f8',
+          theme_color: '#14171f',
+          background_color: '#f4f2ee',
           categories: ['security', 'utilities', 'productivity'],
           icons: [
             {
@@ -77,7 +80,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,ttf}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

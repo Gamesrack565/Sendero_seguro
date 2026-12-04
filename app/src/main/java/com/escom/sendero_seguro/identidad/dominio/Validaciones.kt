@@ -28,6 +28,7 @@ object Validaciones {
     private val SOLO_LETRAS_Y_ESPACIOS = Regex("^[\\p{L} ]+$")
     private val IDENTIFICADOR_REGEX = Regex("^[A-Za-z0-9]{6,15}$")
     private val PIN_REGEX = Regex("^\\d{4}$")
+    private val CORREO_LOGIN_REGEX = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     private val CODIGO_REGEX = Regex("^[A-Z0-9]{3}-[A-Z0-9]{3}$")
 
     /** Quita espacios, guiones, paréntesis y el prefijo +52 para dejar 10 dígitos. */
@@ -105,7 +106,9 @@ object Validaciones {
         val u = usuario.trim()
         val esTelefono = u.all { it.isDigit() || it in " +-()" } && esTelefonoValido(u)
         if (u.isEmpty()) e[USUARIO] = "Escribe tu teléfono o matrícula"
-        else if (!esTelefono && !IDENTIFICADOR_REGEX.matches(u)) e[USUARIO] = "Escribe 10 dígitos o tu matrícula"
+        else if (!esTelefono && !IDENTIFICADOR_REGEX.matches(u) && !CORREO_LOGIN_REGEX.matches(u)) {
+            e[USUARIO] = "Escribe 10 dígitos, tu matrícula o tu correo"
+        }
         if (contrasena.isEmpty()) e[CONTRASENA] = "Escribe tu contraseña"
         return e
     }

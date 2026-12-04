@@ -5,3 +5,4 @@ dist-consola
 .env.local
 *.log
 *.tsbuildinfo
+dev-dist

@@ -66,6 +66,8 @@ class DominioTest {
     fun inicioSesionAceptaTelefonoOMatricula() {
         assertTrue(Validaciones.validarInicioSesion("2023630417", "x").isEmpty())
         assertTrue(Validaciones.validarInicioSesion("E48211X", "x").isEmpty())
+        assertTrue(Validaciones.validarInicioSesion("admin@sendero.com", "x").isEmpty())
+        assertEquals(setOf(Validaciones.USUARIO), Validaciones.validarInicioSesion("admin@sendero", "x").keys)
         assertEquals(setOf(Validaciones.USUARIO, Validaciones.CONTRASENA), Validaciones.validarInicioSesion("", "").keys)
     }
 

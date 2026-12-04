@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Download, FileText, Printer, X } from 'lucide-react';
 import { useSendero } from '../context/SenderoContext';
 import { descargarArchivoCsv, generarCsvEstadistico } from '../utils/exporters';
+import { descargarEstadisticas } from '../services/servidor';
 
 const PERIODOS = [
   { id: '7d', label: 'Últimos 7 días', dias: 7, rangoTexto: '5 oct – 11 oct 2026' },
@@ -41,7 +42,7 @@ function computeMedian(nums: number[]): number {
 
 // W-04. Tablero y exportación (pág. 50, CU-37, CU-38, RF-26, P13, X-02, X-03)
 export const TableroPage: React.FC = () => {
-  const { currentUser, registrarBitacora, estadisticas, modoConectado, reportes, medianaAcuseServidor } =
+  const { currentUser, registrarBitacora, estadisticas, modoConectado, reportes, medianaAcuseServidor, tiposCatalogo } =
     useSendero();
 
   const [periodoId, setPeriodoId] = useState('30d');
@@ -53,6 +54,32 @@ export const TableroPage: React.FC = () => {
   const [showPdfPreview, setShowPdfPreview] = useState(false);
 
   const periodoActual = PERIODOS.find((p) => p.id === periodoId) ?? PERIODOS[1];
+  // Con servidor el rango es el real: de hace N días a hoy.
+  const rangoTexto = useMemo(() => {
+    if (!modoConectado) return periodoActual.rangoTexto;
+    const hoy = new Date();
+    const desde = new Date(hoy);
+    desde.setDate(desde.getDate() - (periodoActual.dias - 1));
+    const f = (d: Date, anio: boolean) =>
+      d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', ...(anio ? { year: 'numeric' } : {}) }).replace('.', '');
+    return `${f(desde, false)} – ${f(hoy, true)}`;
+  }, [modoConectado, periodoActual]);
+  const [exportando, setExportando] = useState(false);
+
+  const exportarDelServidor = async (formato: 'csv' | 'pdf') => {
+    const tipoId =
+      tipoFiltro === 'Todos' ? undefined : tiposCatalogo.find((t) => t.nombre === tipoFiltro)?.tipo_incidente_id;
+    setExportando(true);
+    try {
+      const nombre = await descargarEstadisticas(formato, periodoActual.dias, tipoId);
+      setExportToast(`Archivo ${nombre} descargado (sin datos personales) y registrado en la bitácora.`);
+    } catch (e) {
+      setExportToast(`No se pudo exportar: ${e instanceof Error ? e.message : 'error del servidor'}`);
+    } finally {
+      setExportando(false);
+      setTimeout(() => setExportToast(null), 6000);
+    }
+  };
 
   const registrosFiltrados = useMemo(() => {
     return estadisticas.filter((r) => {
@@ -207,6 +234,10 @@ export const TableroPage: React.FC = () => {
   const maxTopTipo = Math.max(1, ...stats.topTipos.map((t) => t.count));
 
   const handleExportCsv = () => {
+    if (modoConectado) {
+      void exportarDelServidor('csv');
+      return;
+    }
     const csv = generarCsvEstadistico(registrosFiltrados);
     const nombre = 'alertas_2026-09-12_2026-10-11.csv';
     descargarArchivoCsv(csv, nombre);
@@ -223,6 +254,10 @@ export const TableroPage: React.FC = () => {
   };
 
   const handleOpenPdf = () => {
+    if (modoConectado) {
+      void exportarDelServidor('pdf');
+      return;
+    }
     setShowPdfPreview(true);
     registrarBitacora('EXPORTAR_PDF', 'tablero_estadistico', 'SENDERO_SEGURO_REPORTE_ESTADISTICO.pdf', {
       periodo: periodoActual.label,
@@ -241,11 +276,11 @@ export const TableroPage: React.FC = () => {
           <h1 className="page-title">Tablero</h1>
         </div>
         <div className="page-actions">
-          <button type="button" className="btn btn-outline-blue" onClick={handleExportCsv}>
+          <button type="button" className="btn btn-outline-blue" onClick={handleExportCsv} disabled={exportando}>
             <Download size={15} />
             Exportar CSV
           </button>
-          <button type="button" className="btn btn-primary" onClick={handleOpenPdf}>
+          <button type="button" className="btn btn-primary" onClick={handleOpenPdf} disabled={exportando}>
             <FileText size={15} />
             Exportar PDF
           </button>
@@ -284,7 +319,7 @@ export const TableroPage: React.FC = () => {
               value={periodoId}
               onChange={(e) => setPeriodoId(e.target.value)}
             >
-              {PERIODOS.map((p) => (
+              {(modoConectado ? PERIODOS.slice(0, 2) : PERIODOS).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
                 </option>
@@ -421,7 +456,7 @@ export const TableroPage: React.FC = () => {
               alignItems: 'flex-end',
               gap: 6,
               paddingTop: 18,
-              borderBottom: '1px solid #d5e6f0',
+              borderBottom: '1px solid #e3e0da',
               paddingBottom: 6,
             }}
           >
@@ -446,7 +481,7 @@ export const TableroPage: React.FC = () => {
                     style={{
                       width: '100%',
                       height: `${heightPct}%`,
-                      background: isHover ? '#8350c4' : '#402b47',
+                      background: isHover ? '#163d6c' : '#1d4e89',
                       borderRadius: '4px 4px 0 0',
                       transition: 'height 0.25s ease, background 0.12s ease',
                     }}
@@ -487,15 +522,15 @@ export const TableroPage: React.FC = () => {
               }}
             >
               <div
-                style={{ width: `${stats.pctInternet}%`, background: '#402b47' }}
+                style={{ width: `${stats.pctInternet}%`, background: '#1e6b3a' }}
                 title={`Internet: ${stats.pctInternet}%`}
               />
               <div
-                style={{ width: `${stats.pctMalla}%`, background: '#8350c4' }}
+                style={{ width: `${stats.pctMalla}%`, background: '#1d4e89' }}
                 title={`Malla: ${stats.pctMalla}%`}
               />
               <div
-                style={{ width: `${stats.pctSms}%`, background: '#7392b5' }}
+                style={{ width: `${stats.pctSms}%`, background: '#9a4a00' }}
                 title={`SMS: ${stats.pctSms}%`}
               />
             </div>
@@ -532,12 +567,12 @@ export const TableroPage: React.FC = () => {
                     }}
                   >
                     <span style={{ color: 'var(--text-primary)' }}>{t.corto}</span>
-                    <div style={{ height: 14, background: '#e7f1f6', borderRadius: 6, overflow: 'hidden' }}>
+                    <div style={{ height: 14, background: '#efede8', borderRadius: 6, overflow: 'hidden' }}>
                       <div
                         style={{
                           height: '100%',
                           width: `${widthPct}%`,
-                          background: t.gray ? '#c9e0eb' : '#7392b5',
+                          background: t.gray ? '#b5b3ae' : '#1d4e89',
                           borderRadius: 6,
                           transition: 'width 0.25s ease',
                         }}
@@ -591,19 +626,19 @@ export const TableroPage: React.FC = () => {
             </div>
 
             {/* Documento tamaño carta fiel a X-03 (pág. 59) */}
-            <div id="reporte-x03-print" style={{ padding: '12px 14px', color: '#262423' }}>
+            <div id="reporte-x03-print" style={{ padding: '12px 14px', color: '#14171f' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
                 <div>
-                  <div style={{ fontSize: 11, letterSpacing: '0.08em', color: '#8350c4', fontWeight: 700 }}>
+                  <div style={{ fontSize: 11, letterSpacing: '0.08em', color: '#1d4e89', fontWeight: 700 }}>
                     SENDERO SEGURO · REPORTE ESTADÍSTICO
                   </div>
-                  <h2 style={{ margin: '4px 0', fontSize: 24, fontWeight: 800, color: '#402b47' }}>
+                  <h2 style={{ margin: '4px 0', fontSize: 24, fontWeight: 800, color: '#14171f' }}>
                     Alertas y reportes comunitarios
                   </h2>
-                  <div style={{ fontSize: 12.5, color: '#4e5868' }}>
+                  <div style={{ fontSize: 12.5, color: '#5a5a5a' }}>
                     {modoConectado
                       ? `${stats.porDia[0].label} – ${stats.porDia[29].label}`
-                      : periodoActual.rangoTexto}{' '}
+                      : rangoTexto}{' '}
                     · {zonaFiltro} ·{' '}
                     {tipoFiltro === 'Todos' ? 'todos los tipos' : tipoFiltro}
                   </div>
@@ -613,7 +648,7 @@ export const TableroPage: React.FC = () => {
                     width: 32,
                     height: 32,
                     borderRadius: 8,
-                    background: '#8350c4',
+                    background: '#1d4e89',
                   }}
                 />
               </div>
@@ -623,27 +658,27 @@ export const TableroPage: React.FC = () => {
                   display: 'grid',
                   gridTemplateColumns: 'repeat(4, 1fr)',
                   gap: 14,
-                  borderTop: '2px solid #402b47',
-                  borderBottom: '1px solid #c9e0eb',
+                  borderTop: '2px solid #14171f',
+                  borderBottom: '1px solid #e3e0da',
                   padding: '14px 0',
                   marginBottom: 20,
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: '#262423' }}>{stats.total}</div>
-                  <div style={{ fontSize: 12, color: '#7392b5' }}>alertas</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#14171f' }}>{stats.total}</div>
+                  <div style={{ fontSize: 12, color: '#5a5a5a' }}>alertas</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: '#262423' }}>{stats.medianaAcuse} s</div>
-                  <div style={{ fontSize: 12, color: '#7392b5' }}>acuse (mediana)</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#14171f' }}>{stats.medianaAcuse} s</div>
+                  <div style={{ fontSize: 12, color: '#5a5a5a' }}>acuse (mediana)</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: '#262423' }}>{stats.pctEscaladas} %</div>
-                  <div style={{ fontSize: 12, color: '#7392b5' }}>escaladas</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#14171f' }}>{stats.pctEscaladas} %</div>
+                  <div style={{ fontSize: 12, color: '#5a5a5a' }}>escaladas</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: '#262423' }}>{stats.reportesPublicados}</div>
-                  <div style={{ fontSize: 12, color: '#7392b5' }}>reportes publicados</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#14171f' }}>{stats.reportesPublicados}</div>
+                  <div style={{ fontSize: 12, color: '#5a5a5a' }}>reportes publicados</div>
                 </div>
               </div>
 
@@ -660,12 +695,12 @@ export const TableroPage: React.FC = () => {
                         <div
                           style={{
                             height: h,
-                            background: sem.incompleta ? '#c9e0eb' : '#402b47',
+                            background: sem.incompleta ? '#c9c6bf' : '#1d4e89',
                             borderRadius: '4px 4px 0 0',
                             marginBottom: 6,
                           }}
                         />
-                        <div style={{ fontSize: 11, color: '#4e5868' }}>{sem.rango}</div>
+                        <div style={{ fontSize: 11, color: '#5a5a5a' }}>{sem.rango}</div>
                       </div>
                     );
                   })}
@@ -730,12 +765,12 @@ export const TableroPage: React.FC = () => {
 
               <div
                 style={{
-                  borderTop: '1px solid #d1d5db',
+                  borderTop: '1px solid #e3e0da',
                   paddingTop: 10,
                   display: 'flex',
                   justifyContent: 'space-between',
                   fontSize: 11,
-                  color: '#6b7280',
+                  color: '#5a5a5a',
                 }}
               >
                 <span>

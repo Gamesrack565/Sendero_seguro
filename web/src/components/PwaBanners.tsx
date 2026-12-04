@@ -32,8 +32,8 @@ export const PwaInstallButton: React.FC<PwaInstallButtonProps> = ({ compact = fa
         style={
           compact
             ? {
-                background: canPromptInstall ? '#8350c4' : 'rgba(131, 80, 196, 0.28)',
-                border: '1px solid rgba(201, 224, 235, 0.45)',
+                background: canPromptInstall ? '#1d4e89' : 'rgba(29, 78, 137, 0.28)',
+                border: '1px solid rgba(228, 218, 215, 0.45)',
                 color: '#ffffff',
                 borderRadius: 8,
                 padding: '5px 10px',
@@ -57,7 +57,7 @@ export const PwaInstallButton: React.FC<PwaInstallButtonProps> = ({ compact = fa
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Smartphone size={19} color="#8350c4" />
+                <Smartphone size={19} color="#1d4e89" />
                 <h3 style={{ margin: 0, fontSize: 17 }}>Instalar Sendero Seguro (PWA)</h3>
               </div>
               <button
@@ -126,6 +126,9 @@ export const PwaStatusBanners: React.FC = () => {
     dismissNeedRefresh,
   } = usePwaStatus();
 
+  // La página pública de seguimiento la abre la red de apoyo: no es la consola, no lleva avisos de la PWA.
+  if (window.location.pathname.startsWith('/seguimiento/')) return null;
+
   return (
     <>
       {!isOnline && (
@@ -145,7 +148,7 @@ export const PwaStatusBanners: React.FC = () => {
           {needRefresh ? (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <RefreshCw size={16} color="#8350c4" />
+                <RefreshCw size={16} color="#1d4e89" />
                 <span>Hay una nueva versión disponible de Sendero Seguro.</span>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -168,7 +171,7 @@ export const PwaStatusBanners: React.FC = () => {
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <CheckCircle2 size={16} color="#7392b5" />
+                <CheckCircle2 size={16} color="#1e6b3a" />
                 <span>App lista para funcionar sin conexión (caché PWA instalada).</span>
               </div>
               <button

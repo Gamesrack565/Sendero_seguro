@@ -97,6 +97,31 @@ class ConsolaApiClient {
     return JSON.parse(texto) as T;
   }
 
+  /** Descarga un archivo de la API (CSV, PDF) con el nombre que manda el servidor. */
+  async descargar(path: string): Promise<{ blob: Blob; nombre: string }> {
+    let res: Response;
+    try {
+      res = await fetch(`${apiConfig.apiBaseUrl}${path}`, {
+        headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+      });
+    } catch {
+      throw new ErrorServidor(0, 'SIN_CONEXION', 'No hay conexión con el servidor. Revisa tu red o que el servidor esté encendido.');
+    }
+    if (!res.ok) {
+      let mensaje = `El servidor respondió ${res.status}.`;
+      try {
+        mensaje = ((await res.json()) as { mensaje?: string }).mensaje ?? mensaje;
+      } catch {
+        // cuerpo no JSON
+      }
+      if (res.status === 401 && this.onSesionVencida) this.onSesionVencida();
+      throw new ErrorServidor(res.status, `HTTP_${res.status}`, mensaje);
+    }
+    const disposicion = res.headers.get('Content-Disposition') ?? '';
+    const nombre = /filename="?([^";]+)"?/.exec(disposicion)?.[1] ?? 'archivo';
+    return { blob: await res.blob(), nombre };
+  }
+
   connectWebSocket(onEvent: (evt: WsEventoConsola) => void, onStatus: (connected: boolean) => void) {
     if (apiConfig.useMock) {
       onStatus(true);

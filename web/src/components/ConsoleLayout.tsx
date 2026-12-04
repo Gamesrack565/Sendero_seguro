@@ -13,7 +13,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { ShieldLogo } from './ShieldLogo';
+import { AlcorLogo } from './AlcorLogo';
 import { PwaInstallButton } from './PwaBanners';
 import { useSendero } from '../context/SenderoContext';
 import { UnidadEstado } from '../types/domain';
@@ -80,10 +80,10 @@ export const ConsoleLayout: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Barra superior oscura (#14171F) fiel a las vistas */}
+      {/* Barra superior oscura (#14171F), como en las vistas del E3 */}
       <header className="topbar">
         <div className="topbar-left">
-          <ShieldLogo size={30} />
+          <AlcorLogo alto={26} sobreOscuro />
           <span>
             Sendero Seguro · {isAdmin ? 'Administración' : 'Operador'}
           </span>
@@ -103,7 +103,7 @@ export const ConsoleLayout: React.FC = () => {
                   ? 'ASIGNADA'
                   : currentUnit.estado}
               </button>
-              <span style={{ color: '#e5e7eb', fontWeight: 500 }}>
+              <span style={{ color: '#e3e0da', fontWeight: 500 }}>
                 Unidad {currentUnit.nombre}
                 {!inAlertDetail ? ' · Seguridad IPN' : ''} · {currentUser.nombre_corto}
               </span>
@@ -111,7 +111,7 @@ export const ConsoleLayout: React.FC = () => {
           )}
 
           {isAdmin && (
-            <span style={{ color: '#e5e7eb', fontWeight: 500 }}>
+            <span style={{ color: '#e3e0da', fontWeight: 500 }}>
               {currentUser.nombre_corto} · Administrador
             </span>
           )}
@@ -125,7 +125,7 @@ export const ConsoleLayout: React.FC = () => {
             style={{
               background: 'rgba(255,255,255,0.08)',
               border: '1px solid rgba(255,255,255,0.14)',
-              color: '#e5e7eb',
+              color: '#e3e0da',
               borderRadius: 8,
               padding: '5px 9px',
               display: 'inline-flex',
@@ -157,7 +157,7 @@ export const ConsoleLayout: React.FC = () => {
             <button
               type="button"
               className="btn btn-sm"
-              style={{ background: '#c9e0eb', color: '#262423' }}
+              style={{ background: '#e3e0da', color: '#14171f' }}
               onClick={() => {
                 const id = priorityBannerAlerta.id;
                 dismissPriorityBanner();
@@ -294,7 +294,7 @@ export const ConsoleLayout: React.FC = () => {
 
         <main className="main-content">
           {modoConectado && errorCarga && (
-            <div className="card card-pad" style={{ marginBottom: 12, borderColor: '#8350c4' }}>
+            <div className="card card-pad" style={{ marginBottom: 12, borderColor: '#a1141c' }}>
               <strong>No se pudieron cargar los datos del servidor.</strong> {errorCarga}{' '}
               <button type="button" className="btn btn-outline btn-sm" onClick={() => void recargar()} disabled={cargando}>
                 Reintentar

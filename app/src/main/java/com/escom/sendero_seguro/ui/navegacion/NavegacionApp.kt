@@ -320,6 +320,8 @@ fun NavegacionApp(
                 LaunchedEffect(Unit) {
                     if (estadoAuth.usuario == null) auth.cargarPerfil()
                     red.cargarCirculo()
+                    // Recién iniciada la sesión en un teléfono nuevo, la red de apoyo aún no se ha bajado.
+                    runCatching { app.identidad.sincronizarPendientes() }
                 }
                 PantallaInicio(
                     estado = EstadoInicio(

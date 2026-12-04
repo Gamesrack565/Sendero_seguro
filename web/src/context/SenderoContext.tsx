@@ -120,6 +120,7 @@ interface SenderoContextValue {
   validarCatalogoA08: () => ValidacionA08Resultado;
   guardarTipoCatalogo: (tipo: TipoIncidenteVersion, esNuevo?: boolean) => Res;
   publicarBorradorCatalogo: () => Res;
+  abrirBorradorCatalogo: () => Res;
   guardarReglaCanalizacion: (regla: Omit<ReglaCanalizacion, 'id'>) => Res;
 
   // Corporaciones y Unidades (W-08)
@@ -1253,10 +1254,9 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const borrador = versionesCatalogo.find((v) => v.estado === 'BORRADOR');
     if (!borrador) return { ok: false, error: 'No hay borrador activo para publicar.' };
     if (CONECTADO) {
-      // Se publica y se abre el siguiente borrador, igual que en el modo simulado
+      // El siguiente borrador se abre cuando alguien lo pide en Catálogo ("Abrir borrador para editar").
       return enServidor(async () => {
         await srv.publicarVersion(borrador.numero);
-        await srv.crearBorrador();
       });
     }
 
@@ -1296,6 +1296,13 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
     return { ok: true };
   }, [validarCatalogoA08, versionesCatalogo, registrarBitacora, enServidor]);
+
+  // Abre la siguiente versión en BORRADOR copiando la vigente (solo hace falta si no hay una abierta).
+  const abrirBorradorCatalogo = useCallback((): Res => {
+    if (versionesCatalogo.some((v) => v.estado === 'BORRADOR')) return { ok: true };
+    if (CONECTADO) return enServidor(() => srv.crearBorrador());
+    return { ok: false, error: 'Ya hay un borrador abierto.' };
+  }, [versionesCatalogo, enServidor]);
 
   const guardarReglaCanalizacion = useCallback(
     (regla: Omit<ReglaCanalizacion, 'id'>): Res => {
@@ -1653,6 +1660,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     validarCatalogoA08,
     guardarTipoCatalogo,
     publicarBorradorCatalogo,
+    abrirBorradorCatalogo,
     guardarReglaCanalizacion,
     registrarUnidad,
     registrarCorporacion,

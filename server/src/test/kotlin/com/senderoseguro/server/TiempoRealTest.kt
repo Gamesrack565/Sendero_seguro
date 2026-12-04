@@ -1,5 +1,15 @@
 package com.senderoseguro.server
 
+import com.senderoseguro.server.dispersion.rutasEnlace
+
+import com.senderoseguro.server.plataforma.configurarSerializacion
+
+import io.ktor.client.statement.bodyAsText
+
+import io.ktor.client.request.header
+
+import io.ktor.client.request.get
+
 import com.senderoseguro.server.desarrollo.AlertasPrueba
 import com.senderoseguro.server.dispersion.AtencionServicio
 import com.senderoseguro.server.dispersion.CambioEstado
@@ -189,6 +199,22 @@ class TiempoRealTest : PruebaConBaseDatos() {
         atencion.cambiarEstado(caseta, id, CambioEstado("CERRADA", "Se acompañó a la persona a la caseta"))
         assertEquals("CERRADA", ws.esperar("fin").datos.getValue("motivo").jsonPrimitive.content)
         assertEquals(CloseReason.Codes.NORMAL.code, withTimeout(3_000) { ws.closeReason.await() }?.code)
+    }
+
+    @Test
+    fun `el navegador que abre el enlace del SMS va a la pagina de seguimiento y la app recibe JSON`() = testApplication {
+        application {
+            configurarSerializacion()
+            routing { route("/api/v1") { rutasEnlace(enlaces) } }
+        }
+        val token = enlaces.tokenDeAlerta(alertaEnCaseta())!!
+        val sinRedireccion = createClient { followRedirects = false }
+        val navegador = sinRedireccion.get("/api/v1/enlace/$token") { header("Accept", "text/html,application/xhtml+xml") }
+        assertEquals(io.ktor.http.HttpStatusCode.Found, navegador.status)
+        assertEquals("/seguimiento/$token", navegador.headers["Location"])
+        val app = sinRedireccion.get("/api/v1/enlace/$token")
+        assertEquals(io.ktor.http.HttpStatusCode.OK, app.status)
+        assertTrue(app.bodyAsText().contains("\"activa\":true"), app.bodyAsText())
     }
 
     @Test

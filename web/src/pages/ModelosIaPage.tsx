@@ -84,7 +84,7 @@ export const ModelosIaPage: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gap: 12,
-              background: '#edf4f8',
+              background: '#f4f2ee',
               borderRadius: 10,
               padding: '12px 14px',
               marginBottom: 16,
@@ -111,7 +111,7 @@ export const ModelosIaPage: React.FC = () => {
               step={0.01}
               value={ia1.umbral_confianza ?? 0.7}
               style={{
-                background: `linear-gradient(to right, #8350c4 0%, #8350c4 ${umbralPct}%, #c9e0eb ${umbralPct}%, #c9e0eb 100%)`,
+                background: `linear-gradient(to right, #4b33b5 0%, #4b33b5 ${umbralPct}%, #e3e0da ${umbralPct}%, #e3e0da 100%)`,
               }}
               onChange={(e) => actualizarUmbralIA1(Number(e.target.value))}
             />
@@ -138,7 +138,7 @@ export const ModelosIaPage: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gap: 12,
-              background: '#edf4f8',
+              background: '#f4f2ee',
               borderRadius: 10,
               padding: '12px 14px',
               marginBottom: 16,
@@ -165,7 +165,7 @@ export const ModelosIaPage: React.FC = () => {
               step={1}
               value={ia2.min_reportes_celda ?? 3}
               style={{
-                background: `linear-gradient(to right, #8350c4 0%, #8350c4 ${minRepPct}%, #c9e0eb ${minRepPct}%, #c9e0eb 100%)`,
+                background: `linear-gradient(to right, #4b33b5 0%, #4b33b5 ${minRepPct}%, #e3e0da ${minRepPct}%, #e3e0da 100%)`,
               }}
               onChange={(e) => actualizarMinReportesIA2(Number(e.target.value))}
             />
@@ -192,7 +192,7 @@ export const ModelosIaPage: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gap: 12,
-              background: '#edf4f8',
+              background: '#f4f2ee',
               borderRadius: 10,
               padding: '12px 14px',
               marginBottom: 14,
@@ -226,7 +226,7 @@ export const ModelosIaPage: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gap: 12,
-              background: '#edf4f8',
+              background: '#f4f2ee',
               borderRadius: 10,
               padding: '12px 14px',
               marginBottom: 14,
@@ -339,7 +339,7 @@ export const ModelosIaPage: React.FC = () => {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Sparkles size={18} color="#8350c4" />
+                <Sparkles size={18} color="#4b33b5" />
                 <h3 style={{ margin: 0, fontSize: 17 }}>Confirmar reentrenamiento de modelos IA</h3>
               </div>
               <button

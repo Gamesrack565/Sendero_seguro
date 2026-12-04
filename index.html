@@ -49,7 +49,7 @@
     font: 500 12px/1 "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase;
     color: var(--malva); margin-bottom: clamp(8px, 2vh, 18px);
   }
-  .marca svg { width: 16px; height: 16px; }
+  .marca img { height: 18px; width: auto; }
   h1 {
     margin: 0;
     font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 125%;
@@ -117,12 +117,13 @@
     .descargar { transition: none; }
   }
 </style>
+<link rel="icon" type="image/png" href="pagina/alcor-icono.png">
 </head>
 <body>
 <main>
   <header class="encabezado">
     <div class="marca">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6l7-3z"/></svg>
+      <img src="pagina/alcor.png" alt="" aria-hidden="true">
       ESCOM · IPN
     </div>
     <h1>Sendero<br><span>Seguro</span></h1>
@@ -143,7 +144,7 @@
   </div>
 
   <footer class="pie">
-    <div class="datos"><b>v0.3.0</b> · APK 134 MB · Android 8.0 o superior</div>
+    <div class="datos"><b>v0.4.0</b> · APK 134 MB · Android 8.0 o superior</div>
     <p>Al abrir el archivo, Android puede pedirte permitir la instalación desde este origen.</p>
   </footer>
 </main>

@@ -1,56 +1,88 @@
+/* Misma paleta y tipos que la app Android (E3 · Diseño de Entradas y Salidas, app/.../ui/theme):
+   rojo = emergencia y acción · amarillo = aviso y apoyo · lila = IA y selección · malva = secundario. */
+@font-face { font-family: 'Archivo'; src: url('/fonts/archivo.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains_mono.ttf') format('truetype'); font-weight: 100 800; font-display: swap; }
+
 :root {
-  /* Paleta solicitada:
-     Pale Sky #C9E0EB | Dusty Denim #7392B5 | Deep Lilac #8350C4 | Midnight Violet #402B47 | Shadow Grey #262423 */
-  --palette-pale-sky: #c9e0eb;
-  --palette-dusty-denim: #7392b5;
-  --palette-deep-lilac: #8350c4;
-  --palette-midnight-violet: #402b47;
-  --palette-shadow-grey: #262423;
+  /* Paleta del diseño de E/S del E3 (vistas W-01 a W-10). */
+  --rojo: #a1141c;
+  --rojo-texto: #a51c1c;
+  --rojo-oscuro: #7d0f15;
+  --rojo-tinte: #fbe9e8;
+  --naranja: #e07b1a;
+  --amarillo: #f2c75c;
+  --amarillo-tinte: #fff8ec;
+  --amarillo-texto: #9a5b00;
+  --lila: #cfc4f6;
+  --lila-tinte: #eeeafb;
+  --lila-texto: #4b33b5;
+  --morado: #5b3bd6;
+  --malva: #1d4e89;
+  --malva-tinte: #e6eef7;
+  --verde: #1e6b3a;
+  --verde-tinte: #e3f1e6;
+  --enlace: #1d4e89;
+  --fondo: #f4f2ee;
+  --superficie: #ffffff;
+  --tinta: #14171f;
+  --tinta-2: #23272f;
 
-  --bg-canvas: #edf4f8;
+  /* Nombres que ya usan las pantallas. */
+  --palette-pale-sky: #e3e0da;
+  --palette-dusty-denim: #5a5a5a;
+  --palette-deep-lilac: #a1141c;
+  --palette-midnight-violet: #14171f;
+  --palette-shadow-grey: #14171f;
+
+  --bg-canvas: #f4f2ee;
   --bg-card: #ffffff;
-  --bg-sidebar: #f6fafc;
-  --bg-topbar: #262423;
-  --bg-subtle: #e4eff5;
+  --bg-sidebar: #f8f7f4;
+  --bg-topbar: #14171f;
+  --bg-subtle: #f4f2ee;
 
-  --text-primary: #262423;
-  --text-secondary: #4e5868;
-  --text-muted: #7392b5;
+  --text-primary: #1a1a1a;
+  --text-secondary: #5a5a5a;
+  --text-muted: #7a7a7a;
 
-  --border-light: #c9e0eb;
-  --border-input: #b5cedc;
-  --border-focus: #8350c4;
+  --border-light: #e3e0da;
+  --border-input: #cfcac2;
+  --border-focus: #1d4e89;
 
-  --brand-red: #8350c4;
-  --brand-red-dark: #402b47;
-  --primary-blue: #402b47;
-  --primary-blue-hover: #2f1f35;
-  --action-green: #7392b5;
-  --action-green-hover: #5c7a9c;
-  --ia-purple: #8350c4;
-  --ia-purple-bg: #efe8fa;
-  --ia-purple-border: #d0bdf0;
+  --brand-red: #c8102e;
+  --brand-red-dark: #a1141c;
+  --primary-blue: #1d4e89;
+  --primary-blue-hover: #163d6c;
+  --action-green: #1e6b3a;
+  --action-green-hover: #17552e;
+  --ia-purple: #4b33b5;
+  --ia-purple-bg: #eeeafb;
+  --ia-purple-border: #cfc4f6;
 
-  --badge-green-bg: #dcecf5;
-  --badge-green-text: #2e4b6b;
-  --badge-amber-bg: #efe8fa;
-  --badge-amber-text: #402b47;
-  --badge-blue-bg: #c9e0eb;
-  --badge-blue-text: #262423;
-  --badge-red-bg: #f1e6fa;
-  --badge-red-text: #6533a8;
-  --badge-gray-bg: #e7eff4;
-  --badge-gray-text: #4e5868;
+  --badge-green-bg: #e3f1e6;
+  --badge-green-text: #1e6b3a;
+  --badge-amber-bg: #fdebd3;
+  --badge-amber-text: #9a5b00;
+  --badge-blue-bg: #e3ecf7;
+  --badge-blue-text: #1d4e89;
+  --badge-red-bg: #fbe9e8;
+  --badge-red-text: #a51c1c;
+  --badge-gray-bg: #ececea;
+  --badge-gray-text: #5a5a5a;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-card: 0 2px 8px rgba(38, 36, 35, 0.05);
-  --shadow-modal: 0 20px 50px rgba(38, 36, 35, 0.3);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-card: 0 2px 8px rgba(20, 23, 31, 0.05);
+  --shadow-modal: 0 20px 50px rgba(20, 23, 31, 0.3);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Atkinson Hyperlegible para leer (distingue 1/l/I y 0/O), Archivo para títulos y cifras, Mono para folios. */
+  --font-sans: 'Atkinson Hyperlegible', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Archivo', 'Atkinson Hyperlegible', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
 
 * {
   box-sizing: border-box;
@@ -87,7 +119,7 @@ textarea {
 }
 
 .login-left {
-  background: linear-gradient(155deg, #262423 0%, #332539 58%, #402b47 100%);
+  background: #14171f;
   color: #ffffff;
   padding: 40px 56px;
   display: flex;
@@ -120,14 +152,14 @@ textarea {
 
 .login-hero p {
   margin: 0;
-  color: #c9e0eb;
+  color: #c9ccd2;
   font-size: 16px;
   line-height: 1.55;
 }
 
 .login-footer {
   font-size: 13px;
-  color: #7392b5;
+  color: #9aa0a8;
 }
 
 .login-right {
@@ -169,7 +201,6 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 40;
-  border-bottom: 2px solid var(--palette-midnight-violet);
 }
 
 .topbar-left {
@@ -186,7 +217,7 @@ textarea {
   align-items: center;
   gap: 12px;
   font-size: 13px;
-  color: #c9e0eb;
+  color: #d5d8dd;
 }
 
 .app-body {
@@ -238,17 +269,17 @@ textarea {
 }
 
 .nav-item:hover {
-  background: #e3eff5;
+  background: var(--fondo);
 }
 
 .nav-item.active {
-  background: var(--palette-pale-sky);
-  color: var(--palette-midnight-violet);
+  background: var(--malva-tinte);
+  color: var(--primary-blue);
 }
 
 .nav-item.active.ia-active {
-  background: var(--ia-purple-bg);
-  color: var(--palette-deep-lilac);
+  background: var(--lila-tinte);
+  color: var(--lila-texto);
 }
 
 .nav-item-left {
@@ -277,7 +308,7 @@ textarea {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--palette-midnight-violet);
-  color: var(--palette-pale-sky);
+  color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   display: inline-flex;
@@ -342,18 +373,18 @@ textarea {
 
 .card-blue-panel {
   background: var(--bg-card);
-  border: 2px solid var(--palette-midnight-violet);
+  border: 2px solid var(--primary-blue);
   border-radius: var(--radius-lg);
   padding: 20px 22px;
-  box-shadow: 0 4px 14px rgba(64, 43, 71, 0.08);
+  box-shadow: 0 4px 14px rgba(20, 23, 31, 0.08);
 }
 
 .card-green-panel {
   background: var(--bg-card);
-  border: 2px solid var(--palette-deep-lilac);
+  border: 2px solid var(--verde);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
-  box-shadow: 0 4px 14px rgba(131, 80, 196, 0.1);
+  box-shadow: 0 4px 14px rgba(30, 107, 58, 0.1);
 }
 
 /* ==================== KPI GRID ==================== */
@@ -372,8 +403,8 @@ textarea {
 }
 
 .kpi-card.kpi-highlight-amber {
-  border-color: var(--palette-deep-lilac);
-  background: #f6f1fc;
+  border-color: #e8a33d;
+  background: var(--amarillo-tinte);
 }
 
 .kpi-label {
@@ -392,7 +423,7 @@ textarea {
 }
 
 .kpi-card.kpi-highlight-amber .kpi-value {
-  color: var(--palette-deep-lilac);
+  color: var(--amarillo-texto);
 }
 
 .kpi-foot {
@@ -424,7 +455,7 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--palette-midnight-violet);
+  background: var(--primary-blue);
   color: #ffffff;
 }
 .btn-primary:hover:not(:disabled) {
@@ -432,46 +463,46 @@ textarea {
 }
 
 .btn-success {
-  background: var(--palette-deep-lilac);
+  background: var(--action-green);
   color: #ffffff;
 }
 .btn-success:hover:not(:disabled) {
-  background: #6d3ead;
+  background: var(--action-green-hover);
 }
 
 .btn-purple {
-  background: var(--palette-deep-lilac);
+  background: var(--morado);
   color: #ffffff;
 }
 .btn-purple:hover:not(:disabled) {
-  background: #6d3ead;
+  background: #4a2fb8;
 }
 
 .btn-outline-blue {
-  background: #ffffff;
-  color: var(--palette-midnight-violet);
-  border-color: var(--palette-midnight-violet);
+  background: var(--superficie);
+  color: var(--primary-blue);
+  border-color: var(--primary-blue);
 }
 .btn-outline-blue:hover:not(:disabled) {
-  background: #f3edf7;
+  background: var(--fondo);
 }
 
 .btn-outline {
-  background: #ffffff;
+  background: var(--superficie);
   color: var(--text-primary);
-  border-color: var(--palette-dusty-denim);
+  border-color: var(--border-input);
 }
 .btn-outline:hover:not(:disabled) {
-  background: #edf4f8;
+  background: var(--fondo);
 }
 
 .btn-outline-red {
-  background: #ffffff;
-  color: var(--palette-deep-lilac);
-  border-color: var(--palette-deep-lilac);
+  background: var(--superficie);
+  color: var(--rojo-texto);
+  border-color: var(--rojo);
 }
 .btn-outline-red:hover:not(:disabled) {
-  background: #f4eefc;
+  background: var(--rojo-tinte);
 }
 
 .btn-muted-disabled {
@@ -524,13 +555,13 @@ textarea {
 .form-select:focus,
 .form-textarea:focus {
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(131, 80, 196, 0.18);
+  box-shadow: 0 0 0 3px rgba(215, 51, 69, 0.18);
 }
 
 .form-input:disabled,
 .form-select:disabled,
 .form-textarea:disabled {
-  background: #f2f7fa;
+  background: var(--fondo);
   color: var(--palette-dusty-denim);
 }
 
@@ -563,7 +594,7 @@ textarea {
   color: var(--badge-green-text);
 }
 .pill-green-solid {
-  background: var(--palette-dusty-denim);
+  background: var(--action-green);
   color: #ffffff;
 }
 .pill-amber {
@@ -584,11 +615,11 @@ textarea {
 }
 .pill-dark {
   background: var(--palette-shadow-grey);
-  color: var(--palette-pale-sky);
+  color: #ffffff;
 }
 .pill-ia {
-  background: var(--ia-purple-bg);
-  color: var(--ia-purple);
+  background: var(--lila-tinte);
+  color: var(--lila-texto);
 }
 
 /* ==================== ALERTS & BANNERS ==================== */
@@ -598,9 +629,9 @@ textarea {
   gap: 10px;
   padding: 12px 15px;
   border-radius: 10px;
-  background: #f3ecfc;
-  border: 1px solid #cbb6ec;
-  color: #402b47;
+  background: var(--rojo-tinte);
+  border: 1px solid #f2c4c0;
+  color: var(--rojo-oscuro);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -611,22 +642,22 @@ textarea {
   gap: 10px;
   padding: 12px 15px;
   border-radius: 10px;
-  background: #e1eff7;
-  border: 1px solid #b1d1e3;
-  color: #262423;
+  background: var(--verde-tinte);
+  border: 1px solid #b9dcc2;
+  color: var(--verde);
   font-size: 13px;
   font-weight: 600;
 }
 
 .priority1-toast {
-  background: linear-gradient(90deg, #8350c4 0%, #402b47 65%, #262423 100%);
+  background: linear-gradient(90deg, #a1141c 0%, #7d0f15 65%, #14171f 100%);
   color: #ffffff;
   padding: 12px 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  box-shadow: 0 6px 20px rgba(38, 36, 35, 0.32);
+  box-shadow: 0 6px 20px rgba(20, 23, 31, 0.32);
   animation: pulseSlide 0.3s ease;
 }
 
@@ -661,7 +692,7 @@ textarea {
 .data-table td {
   padding: 12px 14px;
   font-size: 13.5px;
-  border-bottom: 1px solid #e6f0f6;
+  border-bottom: 1px solid #efede8;
   vertical-align: middle;
 }
 
@@ -675,11 +706,11 @@ textarea {
 }
 
 .data-table tbody tr.clickable:hover {
-  background: #f2f8fb;
+  background: #f8f7f4;
 }
 
 .data-table tbody tr.row-selected {
-  background: #dcebf3;
+  background: var(--malva-tinte);
 }
 
 /* ==================== PRIORITY SCORE BOXES (W-02) ==================== */
@@ -708,20 +739,20 @@ textarea {
 }
 
 .score-urg {
-  background: #402b47;
-  color: #c9e0eb;
+  background: var(--rojo);
+  color: #ffffff;
 }
 .score-alta {
-  background: #8350c4;
+  background: var(--naranja);
   color: #ffffff;
 }
 .score-media {
-  background: #7392b5;
-  color: #ffffff;
+  background: var(--amarillo);
+  color: var(--tinta);
 }
 .score-baja {
-  background: #c9e0eb;
-  color: #262423;
+  background: #e5e5e3;
+  color: var(--tinta);
 }
 
 /* ==================== RANGE SLIDER (W-10) ==================== */
@@ -730,7 +761,7 @@ textarea {
   appearance: none;
   height: 5px;
   border-radius: 999px;
-  background: #c9e0eb;
+  background: #e3e0da;
   outline: none;
   flex: 1;
 }
@@ -742,15 +773,15 @@ textarea {
   height: 18px;
   border-radius: 50%;
   background: #ffffff;
-  border: 3px solid var(--palette-deep-lilac);
+  border: 3px solid var(--morado);
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(38, 36, 35, 0.25);
+  box-shadow: 0 1px 4px rgba(20, 23, 31, 0.25);
 }
 
 /* ==================== SEGMENTED TABS (W-08) ==================== */
 .segmented-tabs {
   display: inline-flex;
-  background: #d7e8f1;
+  background: #ebe8e2;
   padding: 4px;
   border-radius: 11px;
   gap: 4px;
@@ -770,14 +801,14 @@ textarea {
 .segmented-tab.active {
   background: #ffffff;
   color: var(--palette-midnight-violet);
-  box-shadow: 0 1px 3px rgba(38, 36, 35, 0.12);
+  box-shadow: 0 1px 3px rgba(20, 23, 31, 0.12);
 }
 
 /* ==================== MODAL OVERLAY ==================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(38, 36, 35, 0.56);
+  background: rgba(20, 23, 31, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -820,11 +851,11 @@ textarea {
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   z-index: 120;
   background: #ffffff;
-  border: 1.5px solid var(--palette-deep-lilac);
+  border: 1.5px solid var(--malva);
   color: var(--text-primary);
   border-radius: 12px;
   padding: 12px 16px;
-  box-shadow: 0 12px 32px rgba(38, 36, 35, 0.22);
+  box-shadow: 0 12px 32px rgba(20, 23, 31, 0.22);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -913,3 +944,11 @@ textarea {
     display: none !important;
   }
 }
+
+/* Archivo en títulos, cifras y botones (igual que la app Android). */
+h1, h2, h3, h4,
+.page-title, .login-hero h1, .login-form-box h2, .login-brand, .topbar-left,
+.kpi-value, .btn, .score-box .score-num, .modal-card h3 {
+  font-family: var(--font-display);
+}
+a { color: var(--enlace); }

@@ -102,6 +102,7 @@ class ConsultaAlertas(private val dataSource: DataSource) {
                 nivelBateria = rs.getInt("nivel_bateria").takeUnless { rs.wasNull() },
                 coaccionDetectada = if (vistaEmisor) null else rs.getBoolean("coaccion_detectada"),
                 prioridadFuente = r.prioridadFuente,
+                prioridadCatalogo = r.prioridadCatalogo,
                 prioridadMotivos = Json.parseToJsonElement(rs.getString("prioridad_motivos")).jsonArray.map { it.jsonPrimitive.content },
                 asignaciones = if (vistaEmisor) emptyList() else asignaciones(conn, alertaId),
                 registradaEn = rs.instante("registrada_en")!!.toString(),

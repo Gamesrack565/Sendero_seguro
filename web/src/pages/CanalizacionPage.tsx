@@ -3,17 +3,16 @@ import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Plus, X } from 'lucide-react';
 import { useSendero } from '../context/SenderoContext';
 import { DestinoEscalamiento, PasoEscalamiento } from '../types/domain';
+import { apiConfig } from '../services/apiClient';
 
-const DESTINOS_POR_TIPO: Record<DestinoEscalamiento, string[]> = {
-  CORPORACION: ['Seguridad IPN', 'SSC CDMX (C5)', 'ERUM', 'Bomberos CDMX'],
-  COORDINADOR_CIRCULO: [
-    'Coordinador del círculo de la emisora',
-    'Coordinador de Seguridad ESCOM',
-    'Coordinador de Seguridad ESIME Zacatenco',
-  ],
-  ADMINISTRADOR: ['Guardia del sistema', 'Dirección de Seguridad Escolar'],
-  OPERADOR: ['R. Méndez (P-214)', 'C. Ávila (P-209)', 'T. Robles (ERUM-12)'],
-};
+const CONECTADO = !apiConfig.useMock;
+const COORDINADOR = 'Coordinador del círculo de la emisora';
+
+interface OpcionDestino {
+  etiqueta: string;
+  corporacion_id?: number;
+  operador_id?: string;
+}
 
 // W-07. Canalización y escalamiento (pág. 53, CU-09, RF-4, RF-12, P16)
 export const CanalizacionPage: React.FC = () => {
@@ -22,20 +21,39 @@ export const CanalizacionPage: React.FC = () => {
     tiposCatalogo,
     reglasCanalizacion,
     corporaciones,
+    users,
     guardarReglaCanalizacion,
   } = useSendero();
+
+  // Destinos reales: corporaciones activas, operadores activos y el coordinador del círculo de la emisora.
+  // El servidor solo acepta CORPORACION, OPERADOR y COORDINADOR_CIRCULO.
+  const opcionesDestino = (tipo: DestinoEscalamiento): OpcionDestino[] => {
+    if (tipo === 'CORPORACION')
+      return corporaciones.filter((c) => c.activa).map((c) => ({ etiqueta: c.nombre, corporacion_id: c.id }));
+    if (tipo === 'OPERADOR')
+      return users
+        .filter((u) => u.rol === 'OPERADOR' && u.estado === 'ACTIVA')
+        .map((u) => ({ etiqueta: u.nombre, operador_id: u.id }));
+    if (tipo === 'ADMINISTRADOR') return [{ etiqueta: 'Guardia del sistema' }];
+    return [{ etiqueta: COORDINADOR }];
+  };
+  const claveOpcion = (o: { corporacion_id?: number; operador_id?: string; etiqueta_destino?: string; etiqueta?: string }) =>
+    o.corporacion_id != null ? `c${o.corporacion_id}` : o.operador_id ? `o${o.operador_id}` : 'x';
   const [searchParams] = useSearchParams();
 
   const borrador = versionesCatalogo.find((v) => v.estado === 'BORRADOR');
+  const vigente = versionesCatalogo.find((v) => v.estado === 'PUBLICADA');
+  // Sin borrador abierto se muestran las reglas vigentes sin poder editarlas.
+  const version = borrador ?? vigente;
   const tiposAlerta = useMemo(
     () =>
       tiposCatalogo.filter(
         (t) =>
-          t.version_catalogo_id === borrador?.id &&
+          t.version_catalogo_id === version?.id &&
           t.activo &&
           (t.aplica_a === 'ALERTA' || t.aplica_a === 'AMBOS')
       ),
-    [tiposCatalogo, borrador]
+    [tiposCatalogo, version]
   );
 
   const paramTipo = Number(searchParams.get('tipo'));
@@ -50,10 +68,10 @@ export const CanalizacionPage: React.FC = () => {
     () =>
       reglasCanalizacion.find(
         (r) =>
-          r.version_catalogo_id === borrador?.id &&
+          r.version_catalogo_id === version?.id &&
           r.tipo_incidente_id === selectedTipo?.tipo_incidente_id
       ),
-    [reglasCanalizacion, borrador, selectedTipo]
+    [reglasCanalizacion, version, selectedTipo]
   );
 
   const [corporacionId, setCorporacionId] = useState<number>(2);
@@ -67,13 +85,13 @@ export const CanalizacionPage: React.FC = () => {
       setTiempoAcuse(reglaActual.tiempo_max_acuse_seg);
       setPasos(reglaActual.pasos.map((p) => ({ ...p })));
     } else {
-      // Plantilla precargada idéntica al mockup W-07 para "Intento de privación de libertad"
-      setCorporacionId(2);
+      // Tipo sin regla: se propone una cadena base con las corporaciones que existen.
+      const activas = corporaciones.filter((c) => c.activa);
+      setCorporacionId(activas[0]?.id ?? 0);
       setTiempoAcuse(60);
       setPasos([
-        { id: 1, orden: 1, destino_tipo: 'CORPORACION', corporacion_id: 1, etiqueta_destino: 'Seguridad IPN' },
-        { id: 2, orden: 2, destino_tipo: 'COORDINADOR_CIRCULO', etiqueta_destino: 'Coordinador del círculo de la emisora' },
-        { id: 3, orden: 3, destino_tipo: 'ADMINISTRADOR', etiqueta_destino: 'Guardia del sistema' },
+        ...(activas[1] ? [{ id: 1, orden: 1, destino_tipo: 'CORPORACION' as const, corporacion_id: activas[1].id, etiqueta_destino: activas[1].nombre }] : []),
+        { id: 2, orden: 2, destino_tipo: 'COORDINADOR_CIRCULO', etiqueta_destino: COORDINADOR },
       ]);
     }
     setFeedback(null);
@@ -85,17 +103,23 @@ export const CanalizacionPage: React.FC = () => {
   }, [selectedTipo?.tipo_incidente_id, reglaActual?.id]);
 
   const handlePasoTipoChange = (index: number, tipo: DestinoEscalamiento) => {
-    const opciones = DESTINOS_POR_TIPO[tipo];
+    const o = opcionesDestino(tipo)[0];
     setPasos((prev) =>
       prev.map((p, i) =>
-        i === index ? { ...p, destino_tipo: tipo, etiqueta_destino: opciones[0] } : p
+        i === index
+          ? { ...p, destino_tipo: tipo, etiqueta_destino: o?.etiqueta ?? '', corporacion_id: o?.corporacion_id, operador_id: o?.operador_id }
+          : p
       )
     );
   };
 
-  const handlePasoEtiquetaChange = (index: number, etiqueta: string) => {
+  const handlePasoDestinoChange = (index: number, clave: string) => {
     setPasos((prev) =>
-      prev.map((p, i) => (i === index ? { ...p, etiqueta_destino: etiqueta } : p))
+      prev.map((p, i) => {
+        if (i !== index) return p;
+        const o = opcionesDestino(p.destino_tipo).find((x) => claveOpcion(x) === clave);
+        return o ? { ...p, etiqueta_destino: o.etiqueta, corporacion_id: o.corporacion_id, operador_id: o.operador_id } : p;
+      })
     );
   };
 
@@ -106,13 +130,15 @@ export const CanalizacionPage: React.FC = () => {
   };
 
   const handleAddPaso = () => {
+    const o = opcionesDestino('CORPORACION')[0];
     setPasos((prev) => [
       ...prev,
       {
         id: Date.now(),
         orden: prev.length + 1,
-        destino_tipo: 'OPERADOR',
-        etiqueta_destino: DESTINOS_POR_TIPO.OPERADOR[0],
+        destino_tipo: 'CORPORACION',
+        etiqueta_destino: o?.etiqueta ?? '',
+        corporacion_id: o?.corporacion_id,
       },
     ]);
   };
@@ -148,9 +174,13 @@ export const CanalizacionPage: React.FC = () => {
       <div className="page-header">
         <div className="page-header-left" style={{ alignItems: 'center' }}>
           <h1 className="page-title">Canalización y escalamiento</h1>
-          {borrador && (
+          {borrador ? (
             <span className="pill pill-amber">editando v{borrador.numero} · BORRADOR</span>
-          )}
+          ) : vigente ? (
+            <span className="page-subtitle">
+              Mostrando v{vigente.numero} PUBLICADA. Abre un borrador en Catálogo para editar.
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -188,7 +218,7 @@ export const CanalizacionPage: React.FC = () => {
             {tiposAlerta.map((t) => {
               const regla = reglasCanalizacion.find(
                 (r) =>
-                  r.version_catalogo_id === borrador?.id &&
+                  r.version_catalogo_id === version?.id &&
                   r.tipo_incidente_id === t.tipo_incidente_id
               );
               const active = selectedTipo?.tipo_incidente_id === t.tipo_incidente_id;
@@ -201,9 +231,9 @@ export const CanalizacionPage: React.FC = () => {
                     width: '100%',
                     textAlign: 'left',
                     border: 'none',
-                    borderBottom: '1px solid #e6f0f6',
+                    borderBottom: '1px solid #efede8',
                     padding: '13px 16px',
-                    background: active ? '#dcebf3' : '#ffffff',
+                    background: active ? '#e6eef7' : '#ffffff',
                     cursor: 'pointer',
                     display: 'block',
                   }}
@@ -218,7 +248,7 @@ export const CanalizacionPage: React.FC = () => {
                       {regla.pasos.length} {regla.pasos.length === 1 ? 'nivel' : 'niveles'}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#8350c4' }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#a51c1c' }}>
                       Sin regla
                     </div>
                   )}
@@ -299,8 +329,8 @@ export const CanalizacionPage: React.FC = () => {
                         width: 26,
                         height: 26,
                         borderRadius: '50%',
-                        background: '#402b47',
-                        color: '#c9e0eb',
+                        background: '#14171f',
+                        color: '#e3e0da',
                         fontSize: 12,
                         fontWeight: 700,
                         display: 'inline-flex',
@@ -320,18 +350,18 @@ export const CanalizacionPage: React.FC = () => {
                     >
                       <option value="CORPORACION">CORPORACION</option>
                       <option value="COORDINADOR_CIRCULO">COORDINADOR</option>
-                      <option value="ADMINISTRADOR">ADMINISTRADOR</option>
+                      {!CONECTADO && <option value="ADMINISTRADOR">ADMINISTRADOR</option>}
                       <option value="OPERADOR">OPERADOR</option>
                     </select>
 
                     <select
                       className="form-select"
-                      value={paso.etiqueta_destino}
-                      onChange={(e) => handlePasoEtiquetaChange(idx, e.target.value)}
+                      value={claveOpcion(paso)}
+                      onChange={(e) => handlePasoDestinoChange(idx, e.target.value)}
                     >
-                      {DESTINOS_POR_TIPO[paso.destino_tipo].map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
+                      {opcionesDestino(paso.destino_tipo).map((o) => (
+                        <option key={claveOpcion(o)} value={claveOpcion(o)}>
+                          {o.etiqueta}
                         </option>
                       ))}
                     </select>
@@ -354,7 +384,7 @@ export const CanalizacionPage: React.FC = () => {
                 onClick={handleAddPaso}
                 style={{
                   border: '1.5px dashed var(--primary-blue)',
-                  background: '#edf4f8',
+                  background: '#f4f2ee',
                   color: 'var(--primary-blue)',
                   borderRadius: 10,
                   padding: '9px 16px',
@@ -380,7 +410,7 @@ export const CanalizacionPage: React.FC = () => {
                 <button type="button" className="btn btn-outline" onClick={loadFromSelected}>
                   Descartar
                 </button>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary" disabled={!borrador}>
                   Guardar regla
                 </button>
               </div>

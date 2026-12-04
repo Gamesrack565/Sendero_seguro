@@ -3,12 +3,6 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useSendero } from '../context/SenderoContext';
 import { CorporacionTipo, UnidadEstado } from '../types/domain';
 
-const TIPOS_CHECKBOX = [
-  { id: 1, label: 'Persona sospechosa' },
-  { id: 2, label: 'Asalto o robo' },
-  { id: 5, label: 'Acoso' },
-  { id: 4, label: 'Emergencia médica' },
-];
 
 function estadoBadge(estado: UnidadEstado) {
   switch (estado) {
@@ -32,15 +26,25 @@ export const UnidadesPage: React.FC = () => {
     registrarUnidad,
     registrarCorporacion,
     updateUnitStatus,
+    tiposCatalogo,
+    versionesCatalogo,
   } = useSendero();
+
+  // Tipos de alerta del catálogo vigente: los que una unidad puede atender.
+  const tiposAlerta = useMemo(() => {
+    const vigente = versionesCatalogo.find((v) => v.estado === 'PUBLICADA');
+    return tiposCatalogo
+      .filter((t) => t.version_catalogo_id === vigente?.id && t.activo && (t.aplica_a === 'ALERTA' || t.aplica_a === 'AMBOS'))
+      .map((t) => ({ id: t.tipo_incidente_id, label: t.nombre }));
+  }, [tiposCatalogo, versionesCatalogo]);
 
   const [tab, setTab] = useState<'unidades' | 'corporaciones'>('unidades');
 
   // Formulario Registrar unidad
   const [corpId, setCorpId] = useState<number>(1);
-  const [claveUnidad, setClaveUnidad] = useState('P-215');
-  const [operadoresTexto, setOperadoresTexto] = useState('J. Torres, M. Vega');
-  const [tiposAtiende, setTiposAtiende] = useState<number[]>([1, 2, 5]);
+  const [claveUnidad, setClaveUnidad] = useState('');
+  const [operadoresTexto, setOperadoresTexto] = useState('');
+  const [tiposAtiende, setTiposAtiende] = useState<number[]>([]);
 
   // Formulario Registrar corporación
   const [corpNombre, setCorpNombre] = useState('');
@@ -282,9 +286,9 @@ export const UnidadesPage: React.FC = () => {
               </div>
 
               <div className="form-field">
-                <span className="form-label">Tipos de incidente que atiende</span>
+                <span className="form-label">Tipos de incidente que atiende (sin marcar: todos)</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 4 }}>
-                  {TIPOS_CHECKBOX.map((t) => (
+                  {tiposAlerta.map((t) => (
                     <label
                       key={t.id}
                       style={{

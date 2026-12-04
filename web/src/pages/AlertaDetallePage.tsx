@@ -117,7 +117,7 @@ export const AlertaDetallePage: React.FC = () => {
       : alerta.canal_recepcion;
 
   const dotColor = (tipo: 'info' | 'alerta' | 'exito') =>
-    tipo === 'alerta' ? '#8350c4' : tipo === 'exito' ? '#7392b5' : '#402b47';
+    tipo === 'alerta' ? '#e07b1a' : tipo === 'exito' ? '#1e6b3a' : '#1d4e89';
 
   return (
     <div>
@@ -209,7 +209,7 @@ export const AlertaDetallePage: React.FC = () => {
           style={{
             fontSize: 22,
             fontWeight: 800,
-            color: yaAcusada ? 'var(--palette-dusty-denim)' : '#8350c4',
+            color: yaAcusada ? 'var(--palette-dusty-denim)' : '#a1141c',
             paddingTop: 6,
           }}
         >
@@ -441,8 +441,8 @@ export const AlertaDetallePage: React.FC = () => {
                         width: 24,
                         height: 24,
                         borderRadius: '50%',
-                        background: paso.estado === 'avisado' ? '#402b47' : '#c9e0eb',
-                        color: paso.estado === 'avisado' ? '#c9e0eb' : '#262423',
+                        background: paso.estado === 'avisado' ? '#14171f' : '#e3e0da',
+                        color: paso.estado === 'avisado' ? '#e3e0da' : '#14171f',
                         fontSize: 12,
                         fontWeight: 700,
                         display: 'inline-flex',

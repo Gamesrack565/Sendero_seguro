@@ -102,6 +102,7 @@ export interface PasoEscalamiento {
   orden: number;
   destino_tipo: DestinoEscalamiento;
   corporacion_id?: number;
+  operador_id?: string;
   etiqueta_destino: string;
 }
 

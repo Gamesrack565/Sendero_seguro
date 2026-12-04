@@ -152,10 +152,11 @@ class CuentasServicio(
 
     private fun buscarCuenta(conn: Connection, telefono: String?, entrada: String): Pair<UUID, String>? =
         conn.consultarUno(
+            // Teléfono, matrícula o número de empleado, o el correo si la cuenta tiene uno.
             """SELECT id, password_hash FROM usuario
-               WHERE telefono_movil = ? OR upper(identificador_institucional) = upper(?)
+               WHERE telefono_movil = ? OR upper(identificador_institucional) = upper(?) OR lower(correo) = lower(?)
                ORDER BY (telefono_movil = ?) DESC LIMIT 1""",
-            telefono ?: "", entrada, telefono ?: "",
+            telefono ?: "", entrada, entrada, telefono ?: "",
         ) { it.uuid("id") to it.getString("password_hash") }
 
     private fun resolverLogin(conn: Connection, usuarioId: UUID, correcta: Boolean, dispositivo: DispositivoEntrada?, ip: String?): ResultadoLogin {

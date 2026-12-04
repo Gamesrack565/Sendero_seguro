@@ -27,18 +27,21 @@ export const CatalogoPage: React.FC = () => {
     validarCatalogoA08,
     guardarTipoCatalogo,
     publicarBorradorCatalogo,
+    abrirBorradorCatalogo,
   } = useSendero();
   const navigate = useNavigate();
 
   const borrador = versionesCatalogo.find((v) => v.estado === 'BORRADOR');
   const vigente = versionesCatalogo.find((v) => v.estado === 'PUBLICADA');
+  // Sin borrador abierto se ve la versión vigente; para cambiarla hay que abrir un borrador.
+  const version = borrador ?? vigente;
 
   const tiposVisibles = useMemo(
     () =>
       tiposCatalogo.filter(
-        (t) => t.version_catalogo_id === borrador?.id && !t.es_generica
+        (t) => t.version_catalogo_id === version?.id && !t.es_generica
       ),
-    [tiposCatalogo, borrador]
+    [tiposCatalogo, version]
   );
 
   const validacion = validarCatalogoA08();
@@ -139,6 +142,15 @@ export const CatalogoPage: React.FC = () => {
     }
   };
 
+  const handleAbrirBorrador = async () => {
+    const res = await abrirBorradorCatalogo();
+    setFeedback(
+      res.ok
+        ? { tipo: 'ok', texto: 'Se abrió un borrador con una copia de la versión vigente. Ya puedes editarlo.' }
+        : { tipo: 'err', texto: res.error ?? 'No se pudo abrir el borrador.' }
+    );
+  };
+
   const handlePublicar = async () => {
     const res = await publicarBorradorCatalogo();
     if (!res.ok) {
@@ -168,21 +180,30 @@ export const CatalogoPage: React.FC = () => {
         </div>
 
         <div className="page-actions">
-          <button type="button" className="btn btn-outline btn-sm" onClick={iniciarNuevoTipo}>
-            <Plus size={14} />
-            Nuevo tipo
-          </button>
-          <button type="button" className="btn btn-outline-blue" onClick={handleValidar}>
-            Validar
-          </button>
-          <button type="button" className="btn btn-primary" onClick={handlePublicar}>
-            Publicar v{borrador?.numero ?? 8}
-          </button>
+          {borrador ? (
+            <>
+              <button type="button" className="btn btn-outline btn-sm" onClick={iniciarNuevoTipo}>
+                <Plus size={14} />
+                Nuevo tipo
+              </button>
+              <button type="button" className="btn btn-outline-blue" onClick={handleValidar}>
+                Validar
+              </button>
+              <button type="button" className="btn btn-primary" onClick={handlePublicar}>
+                Publicar v{borrador.numero}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={handleAbrirBorrador}>
+              <Plus size={14} />
+              Abrir borrador para editar
+            </button>
+          )}
         </div>
       </div>
 
       {/* Banner de Validación A-08 */}
-      {!validacion.valido ? (
+      {!borrador ? null : !validacion.valido ? (
         <div className="alert-banner-red" style={{ marginBottom: 16 }}>
           <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
@@ -405,8 +426,8 @@ export const CatalogoPage: React.FC = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <button type="submit" className="btn btn-primary">
-                Guardar en v{borrador?.numero ?? 8}
+              <button type="submit" className="btn btn-primary" disabled={!borrador}>
+                {borrador ? `Guardar en v${borrador.numero}` : 'Guardar'}
               </button>
               <button
                 type="button"

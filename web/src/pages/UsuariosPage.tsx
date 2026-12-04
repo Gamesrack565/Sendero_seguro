@@ -22,19 +22,21 @@ export const UsuariosPage: React.FC = () => {
     useSendero();
 
   const [busqueda, setBusqueda] = useState('');
-  const [selectedUserId, setSelectedUserId] = useState<string>('usr-02'); // Ricardo Méndez Soto
+  const [rolFiltro, setRolFiltro] = useState<'TODOS' | UsuarioRol>('TODOS');
+  const [selectedUserId, setSelectedUserId] = useState<string>('')
 
   const usuariosVisibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
+    const delRol = rolFiltro === 'TODOS' ? users : users.filter((u) => u.rol === rolFiltro);
     // Validación W-09: búsqueda efectiva a partir de 3 caracteres
-    if (q.length < 3) return users.slice(0, 6);
-    return users.filter(
+    if (q.length < 3) return delRol;
+    return delRol.filter(
       (u) =>
         u.nombre.toLowerCase().includes(q) ||
         u.identificador_institucional.toLowerCase().includes(q) ||
         u.telefono_movil.includes(q)
     );
-  }, [users, busqueda]);
+  }, [users, busqueda, rolFiltro]);
 
   const selectedUser =
     users.find((u) => u.id === selectedUserId) ?? usuariosVisibles[0] ?? users[0];
@@ -102,7 +104,24 @@ export const UsuariosPage: React.FC = () => {
       <div className="page-header">
         <div className="page-header-left">
           <h1 className="page-title">Usuarios y perfiles</h1>
+          <span className="page-subtitle">
+            {usuariosVisibles.length} de {users.length} cuentas
+          </span>
         </div>
+
+        <select
+          className="form-select"
+          style={{ width: 190 }}
+          value={rolFiltro}
+          onChange={(e) => setRolFiltro(e.target.value as 'TODOS' | UsuarioRol)}
+          aria-label="Filtrar por perfil"
+        >
+          <option value="TODOS">Todos los perfiles</option>
+          <option value="ADMINISTRADOR">Administradores</option>
+          <option value="OPERADOR">Operadores</option>
+          <option value="COORDINADOR">Coordinadores</option>
+          <option value="INTEGRANTE">Integrantes</option>
+        </select>
 
         <div style={{ width: 320, maxWidth: '100%' }}>
           <input

@@ -1,5 +1,8 @@
 package com.escom.sendero_seguro.ui.pantallas.acceso
 
+import com.escom.sendero_seguro.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -21,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -44,7 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -123,7 +125,10 @@ fun PantallaAvisoPrivacidad(
     ) {
         Spacer(Modifier.size(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Shield, contentDescription = null, tint = Malva, modifier = Modifier.size(28.dp))
+            Image(
+                painterResource(R.drawable.alcor_simbolo), contentDescription = null,
+                modifier = Modifier.height(26.dp)
+            )
             Spacer(Modifier.width(10.dp))
             Text("Sendero Seguro", style = MaterialTheme.typography.titleLarge, color = Tinta)
         }
@@ -382,18 +387,18 @@ fun PantallaInicioSesion(
         Column(
             Modifier.fillMaxWidth().background(Tinta).padding(horizontal = 28.dp, vertical = 28.dp)
         ) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Rojo), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Shield, contentDescription = null, tint = Blanco, modifier = Modifier.size(34.dp))
-            }
+            Image(
+                painterResource(R.drawable.alcor_logo_blanco), contentDescription = "Alcor · Sendero Seguro",
+                modifier = Modifier.height(96.dp)
+            )
             Spacer(Modifier.size(18.dp))
-            Text("Sendero Seguro", style = MaterialTheme.typography.displaySmall, color = Blanco)
             Text("Cuidarnos entre todos, con o sin señal.", style = MaterialTheme.typography.bodyLarge, color = Blanco.copy(alpha = 0.8f))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            CampoTexto("Teléfono móvil o matrícula", usuario, { usuario = it.trim() }, error = errores[Validaciones.USUARIO])
+            CampoTexto("Teléfono, matrícula o correo", usuario, { usuario = it.trim() }, error = errores[Validaciones.USUARIO])
             CampoTexto(
                 "Contraseña", contrasena, { contrasena = it }, oculto = true,
                 error = errores[Validaciones.CONTRASENA] ?: estado.retro.mensaje

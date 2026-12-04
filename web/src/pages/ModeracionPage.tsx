@@ -23,8 +23,8 @@ function renderHighlightedDescription(reporte: ReporteComunitario) {
       <mark
         className="mono"
         style={{
-          background: '#efe8fa',
-          color: '#8350c4',
+          background: '#eeeafb',
+          color: '#4b33b5',
           padding: '2px 6px',
           borderRadius: 5,
           fontWeight: 700,
@@ -128,7 +128,7 @@ export const ModeracionPage: React.FC = () => {
 
       {pendientes.length === 0 ? (
         <div className="card card-pad" style={{ textAlign: 'center', padding: 48 }}>
-          <ShieldCheck size={38} color="#8350c4" style={{ marginBottom: 10 }} />
+          <ShieldCheck size={38} color="#1d4e89" style={{ marginBottom: 10 }} />
           <h2 style={{ margin: '0 0 6px 0' }}>Cola de moderación al día</h2>
           <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
             Todos los reportes pendientes fueron revisados y registrados en la bitácora.
@@ -167,9 +167,9 @@ export const ModeracionPage: React.FC = () => {
                       width: '100%',
                       textAlign: 'left',
                       border: 'none',
-                      borderBottom: '1px solid #e6f0f6',
+                      borderBottom: '1px solid #efede8',
                       padding: '14px 16px',
-                      background: active ? '#dcebf3' : '#ffffff',
+                      background: active ? '#e6eef7' : '#ffffff',
                       cursor: 'pointer',
                       display: 'block',
                     }}
@@ -252,8 +252,8 @@ export const ModeracionPage: React.FC = () => {
                         width: 112,
                         height: 82,
                         borderRadius: 10,
-                        background: '#402b47',
-                        color: '#c9e0eb',
+                        background: '#14171f',
+                        color: '#e3e0da',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -295,9 +295,9 @@ export const ModeracionPage: React.FC = () => {
                       marginTop: 16,
                       padding: '12px 14px',
                       borderRadius: 10,
-                      background: '#e5f0f7',
-                      border: '1px solid #7392b5',
-                      color: '#262423',
+                      background: '#e6eef7',
+                      border: '1px solid #5a5a5a',
+                      color: '#14171f',
                       fontSize: 13,
                     }}
                   >
@@ -339,7 +339,7 @@ export const ModeracionPage: React.FC = () => {
                       display: 'flex',
                       justifyContent: 'space-between',
                       paddingBottom: 10,
-                      borderBottom: '1px solid #f0eee8',
+                      borderBottom: '1px solid #efede8',
                       gap: 12,
                     }}
                   >
@@ -381,7 +381,7 @@ export const ModeracionPage: React.FC = () => {
                       display: 'flex',
                       justifyContent: 'space-between',
                       paddingBottom: 10,
-                      borderBottom: '1px solid #f0eee8',
+                      borderBottom: '1px solid #efede8',
                       gap: 12,
                     }}
                   >
@@ -413,7 +413,7 @@ export const ModeracionPage: React.FC = () => {
 
                 <div
                   style={{
-                    background: '#efe8fa',
+                    background: '#eeeafb',
                     borderRadius: 10,
                     padding: '12px 14px',
                     fontSize: 13.5,
@@ -434,7 +434,7 @@ export const ModeracionPage: React.FC = () => {
                     gap: 12,
                     flexWrap: 'wrap',
                     paddingBottom: 16,
-                    borderBottom: '1px solid #f0eee8',
+                    borderBottom: '1px solid #efede8',
                     marginBottom: 16,
                   }}
                 >
@@ -497,7 +497,7 @@ export const ModeracionPage: React.FC = () => {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Lock size={18} color="#8350c4" />
+                <Lock size={18} color="#14171f" />
                 <h3 style={{ margin: 0, fontSize: 17 }}>Consulta de identidad protegida (CU-31)</h3>
               </div>
               <button

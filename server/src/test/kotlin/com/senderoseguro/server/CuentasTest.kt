@@ -170,6 +170,12 @@ class CuentasTest : PruebaConBaseDatos() {
         assertEquals(HttpStatusCode.OK, client.login("+52 (${telefono.take(2)}) ${telefono.drop(2)}", "clave1234").status)
         assertEquals(HttpStatusCode.OK, client.login(matricula.lowercase(), "clave1234").status)
 
+        // Con correo registrado también entra, sin importar mayúsculas.
+        val correo = "prueba.${matricula.lowercase()}@sendero.com"
+        sql("UPDATE usuario SET correo = ? WHERE telefono_movil = ?", correo, telefono)
+        assertEquals(HttpStatusCode.OK, client.login(correo.uppercase(), "clave1234").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.login(correo, "otra-clave").status)
+
         // Ana es de los datos de prueba: su contraseña está en bcrypt. Entra con su propio teléfono registrado.
         val ana = client.login("5510000001", "sendero123", dispositivo = "00000000-0000-4000-8000-0000000000d1")
         assertEquals(HttpStatusCode.OK, ana.status, ana.bodyAsText())
