@@ -51,37 +51,67 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
     };
   }, [mode]);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const leafletMapRef = useRef<L.Map | null>(null);
+  const [mapa, setMapa] = useState<L.Map | null>(null);
+  const capaDibujoRef = useRef<L.LayerGroup | null>(null);
+  const onSelectRef = useRef(onSelectAlerta);
+  onSelectRef.current = onSelectAlerta;
 
-  // Inicializar y actualizar Leaflet cuando el usuario cambia a "OSM real"
+  // El mapa se crea una sola vez por vista. Antes se rehacía con cada cambio de la lista de alertas (el
+  // cronómetro de escalamiento la cambia cada segundo) y regresaba el zoom y el centro a como estaban.
   useEffect(() => {
     if (viewMode !== 'osm' || !mapContainerRef.current) return;
-
-    if (leafletMapRef.current) {
-      leafletMapRef.current.remove();
-      leafletMapRef.current = null;
-    }
-
-    const lastLoc = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
-    const center: [number, number] = lastLoc
-      ? [lastLoc.latitud, lastLoc.longitud]
-      : [19.5032, -99.1456]; // IPN Zacatenco / ESCOM
-
+    const ultima = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
     const map = L.map(mapContainerRef.current, {
-      center,
+      center: ultima ? [ultima.latitud, ultima.longitud] : [19.5032, -99.1456], // IPN Zacatenco / ESCOM
       zoom: mode === 'dashboard' ? 15 : 16,
       zoomControl: true,
     });
-    leafletMapRef.current = map;
-
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: CONECTADO
-        ? `&copy; OpenStreetMap${capa ? ` · capa de riesgo v${capa.version}` : ''}`
-        : '&copy; OpenStreetMap · Capa riesgo v42',
+      attribution: CONECTADO ? '&copy; OpenStreetMap' : '&copy; OpenStreetMap · Capa riesgo v42',
       maxZoom: 19,
     }).addTo(map);
+    capaDibujoRef.current = L.layerGroup().addTo(map);
+    setMapa(map);
+    return () => {
+      map.remove();
+      capaDibujoRef.current = null;
+      setMapa(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, mode]);
 
-    // Capa de riesgo predictivo v42 (celda ~150 m en Metro Politécnico / Wilfrido Massieu)
+  // Versión de la capa IA-2 en la atribución del mapa.
+  useEffect(() => {
+    if (!mapa || !CONECTADO || !capa) return;
+    const texto = `capa de riesgo v${capa.version}`;
+    mapa.attributionControl.addAttribution(texto);
+    return () => {
+      mapa.attributionControl.removeAttribution(texto);
+    };
+  }, [mapa, capa]);
+
+  // Solo lo que se ve en el mapa: si nada de esto cambió, no se vuelve a dibujar.
+  const ultimaSel = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
+  const firma = JSON.stringify([
+    mode,
+    capa?.version,
+    capa?.celdas.length,
+    mode === 'dashboard'
+      ? alertas.map((a) => {
+          const pt = a.ubicaciones[a.ubicaciones.length - 1];
+          return [a.id, a.estado, getMarkerColor(a), pt?.latitud, pt?.longitud];
+        })
+      : null,
+    selectedAlerta ? [selectedAlerta.id, selectedAlerta.ubicaciones.length, ultimaSel?.latitud, ultimaSel?.longitud] : null,
+    unit ? [unit.nombre, unit.ultima_latitud, unit.ultima_longitud] : null,
+  ]);
+
+  useEffect(() => {
+    const grupo = capaDibujoRef.current;
+    if (!mapa || !grupo) return;
+    grupo.clearLayers();
+    const lastLoc = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
+
     if (mode === 'dashboard' && CONECTADO) {
       // Celdas IA-2 de nivel MEDIO o ALTO (geohash de 7 = ~150 m). Las BAJO no se dibujan para no tapar el mapa.
       (capa?.celdas ?? [])
@@ -99,7 +129,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               `<strong>Riesgo ${c.nivel} · ${Math.round(c.riesgo * 100)} %</strong><br/>${c.motivos.join('<br/>')}` +
                 (c.soloHistorico ? '<br/><em>Solo histórico (pocos reportes)</em>' : '')
             )
-            .addTo(map);
+            .addTo(grupo);
         });
     }
     if (mode === 'dashboard' && !CONECTADO) {
@@ -111,7 +141,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         fillOpacity: 0.24,
       })
         .bindPopup('<strong>Zona de riesgo ALTO · IA-2 v42</strong><br/>Salida Metro Politécnico (21–24 h)')
-        .addTo(map);
+        .addTo(grupo);
     }
     if (mode === 'dashboard') {
       alertas.forEach((a) => {
@@ -123,11 +153,9 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           weight: 2.5,
           fillColor: getMarkerColor(a),
           fillOpacity: 1,
-        }).addTo(map);
+        }).addTo(grupo);
         marker.bindTooltip(`${a.folio} · ${a.tipo_nombre} (${a.estado})`);
-        if (onSelectAlerta) {
-          marker.on('click', () => onSelectAlerta(a.id));
-        }
+        marker.on('click', () => onSelectRef.current?.(a.id));
       });
 
       if (unit) {
@@ -137,12 +165,12 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           iconSize: [54, 24],
           iconAnchor: [27, 12],
         });
-        L.marker([unit.ultima_latitud, unit.ultima_longitud], { icon: unitIcon }).addTo(map);
+        L.marker([unit.ultima_latitud, unit.ultima_longitud], { icon: unitIcon }).addTo(grupo);
       }
     } else if (selectedAlerta) {
       const pts: [number, number][] = selectedAlerta.ubicaciones.map((u) => [u.latitud, u.longitud]);
       if (pts.length > 1) {
-        L.polyline(pts, { color: '#a1141c', weight: 3, dashArray: '6 6', opacity: 0.85 }).addTo(map);
+        L.polyline(pts, { color: '#a1141c', weight: 3, dashArray: '6 6', opacity: 0.85 }).addTo(grupo);
       }
       pts.forEach((p, idx) => {
         const isLast = idx === pts.length - 1;
@@ -152,7 +180,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           weight: isLast ? 3 : 1.5,
           fillColor: '#a1141c',
           fillOpacity: isLast ? 1 : 0.45 + idx * 0.12,
-        }).addTo(map);
+        }).addTo(grupo);
       });
 
       if (lastLoc && mode === 'trajectory') {
@@ -162,7 +190,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           weight: 1,
           fillColor: '#a1141c',
           fillOpacity: 0.16,
-        }).addTo(map);
+        }).addTo(grupo);
 
         const unitLat = unit?.ultima_latitud ?? lastLoc.latitud + 0.0018;
         const unitLon = unit?.ultima_longitud ?? lastLoc.longitud + 0.0032;
@@ -172,15 +200,25 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           iconSize: [108, 24],
           iconAnchor: [54, 12],
         });
-        L.marker([unitLat, unitLon], { icon: unitIcon }).addTo(map);
+        L.marker([unitLat, unitLon], { icon: unitIcon }).addTo(grupo);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapa, firma]);
 
-    return () => {
-      map.remove();
-      leafletMapRef.current = null;
-    };
-  }, [viewMode, mode, alertas, selectedAlerta, unit, onSelectAlerta, capa]);
+  // En el trayecto y en la página pública el mapa sigue a la persona: se recorre (sin tocar el zoom) solo
+  // cuando llega una ubicación nueva o se elige otra alerta.
+  const seguir = mode !== 'dashboard' && ultimaSel ? `${selectedAlerta?.id}:${ultimaSel.latitud},${ultimaSel.longitud}` : '';
+  const primeraVez = useRef(true);
+  useEffect(() => {
+    if (!mapa || !seguir || !ultimaSel) return;
+    if (primeraVez.current) {
+      primeraVez.current = false;
+      return;
+    }
+    mapa.panTo([ultimaSel.latitud, ultimaSel.longitud]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapa, seguir]);
 
   const lastLoc = selectedAlerta?.ubicaciones[selectedAlerta.ubicaciones.length - 1];
 

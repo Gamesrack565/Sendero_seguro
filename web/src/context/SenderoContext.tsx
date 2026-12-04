@@ -34,10 +34,10 @@ import {
 import { computeSha256HexSync } from '../utils/crypto';
 import { apiConfig, consolaApi } from '../services/apiClient';
 import * as srv from '../services/servidor';
+import * as copiaLocal from '../services/copiaLocal';
 
 /** true cuando VITE_USE_MOCK=false: los datos vienen del servidor real. */
 const CONECTADO = !apiConfig.useMock;
-const SESION_KEY = 'sendero_seguro_sesion_servidor_v1';
 
 export interface Resultado {
   ok: boolean;
@@ -86,6 +86,8 @@ interface SenderoContextValue {
   errorCarga: string | null;
   bitacoraIntegra: boolean | null;
   medianaAcuseServidor: number | null;
+  /** Cuándo se bajaron los datos que se ven (ISO); sin conexión se muestra la última copia guardada. */
+  datosActualizadosEn: string | null;
   recargar: () => Promise<void>;
   cargarDetalleAlerta: (alertaId: string) => Promise<void>;
 
@@ -190,7 +192,7 @@ interface PersistedState {
   reentrenamientoInfo: { fecha: string; ejemplos: number };
 }
 
-function loadPersistedState(): Partial<PersistedState> {
+function loadPersistedState(): Partial<PersistedState> & { datosActualizadosEn?: string } {
   if (CONECTADO) return conectadoInicial();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -201,21 +203,24 @@ function loadPersistedState(): Partial<PersistedState> {
   }
 }
 
-/** Estado inicial del modo conectado: listas vacías (se llenan desde el servidor) y la sesión guardada, si hay. */
-function conectadoInicial(): Partial<PersistedState> {
-  let currentUser: Usuario | null = null;
-  try {
-    const raw = window.sessionStorage.getItem(SESION_KEY);
-    if (raw) {
-      const s = JSON.parse(raw) as { token: string; usuario: Usuario };
-      consolaApi.setToken(s.token);
-      currentUser = s.usuario;
-    }
-  } catch {
-    // sin sesión guardada
-  }
+/** Lo que se guarda en el dispositivo para consultar sin conexión (modo conectado). */
+type DatosCopia = Omit<PersistedState, 'currentUser'>;
+
+/**
+ * Estado inicial del modo conectado: la sesión guardada y, si hay, la última copia de los datos de esa cuenta
+ * (se ve mientras llega la respuesta del servidor, o toda la sesión si no hay internet).
+ */
+function conectadoInicial(): Partial<PersistedState> & { datosActualizadosEn?: string } {
+  const sesion = copiaLocal.leerSesion();
+  if (!sesion) return { ...vacio(), currentUser: null };
+  consolaApi.setToken(sesion.token);
+  const copia = copiaLocal.leerCopia<DatosCopia>(sesion.usuario.id);
+  if (!copia) return { ...vacio(), currentUser: sesion.usuario };
+  return { ...vacio(), ...copia.datos, currentUser: sesion.usuario, datosActualizadosEn: copia.actualizadoEn };
+}
+
+function vacio(): Partial<PersistedState> {
   return {
-    currentUser,
     users: [],
     corporaciones: [],
     unidades: [],
@@ -278,6 +283,59 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [bitacoraIntegra, setBitacoraIntegra] = useState<boolean | null>(null);
   const [medianaAcuseServidor, setMedianaAcuseServidor] = useState<number | null>(null);
+  const [datosActualizadosEn, setDatosActualizadosEn] = useState<string | null>(initial.datosActualizadosEn ?? null);
+
+  // Modo conectado: copia de lo último que llegó del servidor, para consultarlo sin conexión. Se escribe a lo
+  // más cada 3 s (el cronómetro de escalamiento cambia las alertas cada segundo).
+  const copiaPendiente = useRef<DatosCopia | null>(null);
+  const copiaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Cierre de sesión o token vencido: no queda nada de la cuenta en el dispositivo. */
+  const descartarCopia = useCallback(() => {
+    if (copiaTimer.current) clearTimeout(copiaTimer.current);
+    copiaTimer.current = null;
+    copiaPendiente.current = null;
+    copiaLocal.borrarTodo();
+    setDatosActualizadosEn(null);
+  }, []);
+  useEffect(() => {
+    if (!CONECTADO || !currentUser || !datosActualizadosEn) return;
+    copiaPendiente.current = {
+      users,
+      corporaciones,
+      unidades,
+      versionesCatalogo,
+      tiposCatalogo,
+      reglasCanalizacion,
+      alertas,
+      reportes,
+      modelosIA,
+      retroalimentacionIA,
+      bitacora,
+      reentrenamientoInfo,
+    };
+    if (copiaTimer.current) return;
+    const usuarioId = currentUser.id;
+    const actualizadoEn = datosActualizadosEn;
+    copiaTimer.current = setTimeout(() => {
+      copiaTimer.current = null;
+      if (copiaPendiente.current) copiaLocal.guardarCopia({ usuarioId, actualizadoEn, datos: copiaPendiente.current });
+    }, 3000);
+  }, [
+    currentUser,
+    datosActualizadosEn,
+    users,
+    corporaciones,
+    unidades,
+    versionesCatalogo,
+    tiposCatalogo,
+    reglasCanalizacion,
+    alertas,
+    reportes,
+    modelosIA,
+    retroalimentacionIA,
+    bitacora,
+    reentrenamientoInfo,
+  ]);
 
   // Persistencia local para operación offline de la PWA (solo en modo simulado)
   useEffect(() => {
@@ -365,6 +423,8 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const recargar = useCallback(async () => {
     if (!CONECTADO || !currentUser) return;
+    // Sin internet se queda la última copia; al volver la señal se recarga sola (efecto «online» de abajo).
+    if (!navigator.onLine) return;
     setCargando(true);
     setErrorCarga(null);
     try {
@@ -393,6 +453,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const mia = await srv.cargarMiUnidad(cat.tipos);
         setUnidades(mia ? [mia] : []);
       }
+      setDatosActualizadosEn(new Date().toISOString());
     } catch (e) {
       setErrorCarga(srv.mensajeDeError(e));
     } finally {
@@ -406,15 +467,19 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id]);
 
+  // Al volver internet se pide todo de nuevo: lo que se ve deja de ser la copia guardada.
+  useEffect(() => {
+    if (!CONECTADO) return;
+    const alVolver = () => void recargar();
+    window.addEventListener('online', alVolver);
+    return () => window.removeEventListener('online', alVolver);
+  }, [recargar]);
+
   // Si el servidor responde 401, la sesión venció: se sale
   useEffect(() => {
     if (!CONECTADO) return;
     consolaApi.onSesionVencida = () => {
-      try {
-        window.sessionStorage.removeItem(SESION_KEY);
-      } catch {
-        // nada
-      }
+      descartarCopia();
       consolaApi.setToken(null);
       setCurrentUser(null);
     };
@@ -632,11 +697,9 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
       consolaApi.setToken(sesion.token);
       const mia = rol === 'OPERADOR' ? await srv.cargarMiUnidad([]) : null;
       const usuario = srv.usuarioDeSesion(sesion.usuario, mia?.id);
-      try {
-        window.sessionStorage.setItem(SESION_KEY, JSON.stringify({ token: sesion.token, usuario }));
-      } catch {
-        // sin almacenamiento: la sesión dura lo que la pestaña
-      }
+      copiaLocal.borrarTodo();
+      copiaLocal.guardarSesion({ token: sesion.token, usuario });
+      setDatosActualizadosEn(null);
       setCurrentUser(usuario);
       return { ok: true, user: usuario };
     } catch (e) {
@@ -757,11 +820,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const logout = useCallback(() => {
     if (CONECTADO) {
       void srv.cerrarSesion();
-      try {
-        window.sessionStorage.removeItem(SESION_KEY);
-      } catch {
-        // nada
-      }
+      descartarCopia();
       setAlertas([]);
       setUsers([]);
       setReportes([]);
@@ -774,7 +833,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     consolaApi.setToken(null);
     setCurrentUser(null);
     setPriorityBannerAlerta(null);
-  }, [currentUser, registrarBitacora]);
+  }, [currentUser, registrarBitacora, descartarCopia]);
 
   const updateUnitStatus = useCallback(
     (unitId: string, estado: UnidadEstado) => {
@@ -1646,6 +1705,7 @@ export const SenderoProvider: React.FC<{ children: React.ReactNode }> = ({ child
     errorCarga,
     bitacoraIntegra,
     medianaAcuseServidor,
+    datosActualizadosEn,
     recargar,
     cargarDetalleAlerta,
     login,

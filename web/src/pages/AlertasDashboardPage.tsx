@@ -7,10 +7,15 @@ import { Alerta, AlertaEstado, CanalRecepcion } from '../types/domain';
 
 type OrdenCola = 'IA' | 'CATALOGO' | 'ANTIGUEDAD';
 
+/** Hasta 1 h: «12:05»; después «3 h 20 min» o «4 d 5 h» (antes salía «4666:15»). */
 function formatElapsed(totalSeconds: number): string {
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${mins}:${String(secs).padStart(2, '0')}`;
+  if (totalSeconds < 3600) {
+    const mins = Math.floor(totalSeconds / 60);
+    return `${mins}:${String(totalSeconds % 60).padStart(2, '0')}`;
+  }
+  const horas = Math.floor(totalSeconds / 3600);
+  if (horas < 24) return `${horas} h ${Math.floor((totalSeconds % 3600) / 60)} min`;
+  return `${Math.floor(horas / 24)} d ${horas % 24} h`;
 }
 
 function getScoreBoxInfo(alerta: Alerta, fallback: boolean) {

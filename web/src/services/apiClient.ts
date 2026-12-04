@@ -74,7 +74,7 @@ class ConsolaApiClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new ErrorServidor(0, 'SIN_CONEXION', 'No hay conexión con el servidor. Revisa tu red o que el servidor esté encendido.');
+      throw errorSinConexion();
     }
 
     const texto = await res.text();
@@ -105,7 +105,7 @@ class ConsolaApiClient {
         headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
       });
     } catch {
-      throw new ErrorServidor(0, 'SIN_CONEXION', 'No hay conexión con el servidor. Revisa tu red o que el servidor esté encendido.');
+      throw errorSinConexion();
     }
     if (!res.ok) {
       let mensaje = `El servidor respondió ${res.status}.`;
@@ -175,3 +175,11 @@ class ConsolaApiClient {
 }
 
 export const consolaApi = new ConsolaApiClient();
+
+/** Sin internet en el dispositivo no es lo mismo que un servidor que no responde: se dice cuál de las dos pasa. */
+function errorSinConexion(): ErrorServidor {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return new ErrorServidor(0, 'SIN_CONEXION', 'No tienes internet. Esto necesita conexión; inténtalo cuando vuelva la señal.');
+  }
+  return new ErrorServidor(0, 'SIN_CONEXION', 'No hay respuesta del servidor. Revisa tu red o inténtalo en un momento.');
+}

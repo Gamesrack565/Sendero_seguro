@@ -222,6 +222,9 @@ class ModuloMapas(context: Context, private val api: MapasApi) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "No se pudo sincronizar el mapa P12.", e)
+            // Lo que sí se bajó antes del fallo (p. ej. la capa de riesgo, si lo que falló fue el paquete del mapa
+            // base) ya está en la caché: se muestra en vez de decir que no hay capa.
+            runCatching { cargarCacheLocal() }
             _estado.update {
                 it.copy(sincronizando = false, mensaje = "Se conserva la última copia local", error = "No se pudo comprobar el servidor: ${e.message ?: "error de conexión"}")
             }

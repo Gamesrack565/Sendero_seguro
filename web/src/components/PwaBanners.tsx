@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, RefreshCw, Smartphone, WifiOff, X } from 'lucide-react';
 import { usePwaInstall, usePwaStatus } from '../hooks/usePwa';
+import { useSendero } from '../context/SenderoContext';
+
+/** «3 dic, 21:40» */
+function cuando(iso: string): string {
+  return new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
 
 interface PwaInstallButtonProps {
   compact?: boolean;
@@ -125,6 +131,7 @@ export const PwaStatusBanners: React.FC = () => {
     dismissOfflineReady,
     dismissNeedRefresh,
   } = usePwaStatus();
+  const { modoConectado, currentUser, datosActualizadosEn } = useSendero();
 
   // La página pública de seguimiento la abre la red de apoyo: no es la consola, no lleva avisos de la PWA.
   if (window.location.pathname.startsWith('/seguimiento/')) return null;
@@ -135,10 +142,20 @@ export const PwaStatusBanners: React.FC = () => {
         <div className="pwa-offline-bar" role="status">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <WifiOff size={15} />
-            <span>
-              <strong>Modo sin conexión (PWA):</strong> operando desde caché local. Tus cambios se
-              guardan en este dispositivo.
-            </span>
+            {modoConectado ? (
+              <span>
+                <strong>Sin conexión:</strong> no llegan alertas nuevas ni se guardan cambios.
+                {currentUser && datosActualizadosEn
+                  ? ` Ves los datos guardados del ${cuando(datosActualizadosEn)}, solo para consulta.`
+                  : ' Para entrar necesitas internet.'}{' '}
+                Se reconecta sola en cuanto vuelva la señal.
+              </span>
+            ) : (
+              <span>
+                <strong>Modo sin conexión (PWA):</strong> operando desde caché local. Tus cambios se
+                guardan en este dispositivo.
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -172,7 +189,11 @@ export const PwaStatusBanners: React.FC = () => {
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <CheckCircle2 size={16} color="#1e6b3a" />
-                <span>App lista para funcionar sin conexión (caché PWA instalada).</span>
+                <span>
+                  {modoConectado
+                    ? 'App instalada: abre más rápido y recuerda tu sesión. Para recibir alertas necesita internet.'
+                    : 'App lista para funcionar sin conexión (caché PWA instalada).'}
+                </span>
               </div>
               <button
                 type="button"

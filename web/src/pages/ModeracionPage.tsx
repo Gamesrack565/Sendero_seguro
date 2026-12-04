@@ -48,7 +48,7 @@ export const ModeracionPage: React.FC = () => {
 
   const [selectedId, setSelectedId] = useState<string>(pendientes[0]?.id ?? '');
   const [motivoRechazo, setMotivoRechazo] = useState(MOTIVOS_RECHAZO[0]);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ texto: string; error: boolean } | null>(null);
 
   // Modal CU-31: Consultar identidad protegida
   const [showCu31Modal, setShowCu31Modal] = useState(false);
@@ -61,8 +61,8 @@ export const ModeracionPage: React.FC = () => {
   const selectedReporte =
     pendientes.find((r) => r.id === selectedId) ?? pendientes[0] ?? null;
 
-  const notify = (msg: string) => {
-    setToast(msg);
+  const notify = (msg: string, error = false) => {
+    setToast({ texto: msg, error });
     setTimeout(() => setToast(null), 4500);
   };
 
@@ -74,7 +74,7 @@ export const ModeracionPage: React.FC = () => {
       unirConFolio: selectedReporte.analisis_ia.duplicado_de_folio,
     });
     if (r && !r.ok) {
-      notify(r.error ?? 'No se pudo publicar el reporte.');
+      notify(r.error ?? 'No se pudo publicar el reporte.', true);
       return;
     }
     notify(
@@ -86,7 +86,7 @@ export const ModeracionPage: React.FC = () => {
     if (!selectedReporte) return;
     const r = await moderarReporte(selectedReporte.id, 'RECHAZAR', { motivo: motivoRechazo });
     if (r && !r.ok) {
-      notify(r.error ?? 'No se pudo rechazar el reporte.');
+      notify(r.error ?? 'No se pudo rechazar el reporte.', true);
       return;
     }
     notify(`Reporte ${selectedReporte.folio} rechazado con motivo «${motivoRechazo}».`);
@@ -120,9 +120,9 @@ export const ModeracionPage: React.FC = () => {
       </div>
 
       {toast && (
-        <div className="alert-banner-green" style={{ marginBottom: 16 }}>
-          <CheckCircle2 size={16} />
-          <span>{toast}</span>
+        <div className={toast.error ? 'alert-banner-red' : 'alert-banner-green'} style={{ marginBottom: 16 }}>
+          {toast.error ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+          <span>{toast.texto}</span>
         </div>
       )}
 
