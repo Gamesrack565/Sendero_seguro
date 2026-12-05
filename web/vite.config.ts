@@ -18,11 +18,12 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         includeAssets: [
+          'favicon.svg',
           'favicon.png',
-          'alcor-mark.png',
-          'alcor-mark-blanco.png',
-          'alcor-logo.png',
-          'alcor-logo-blanco.png',
+          'alcor-mark.svg',
+          'alcor-mark-blanco.svg',
+          'alcor-logo.svg',
+          'alcor-logo-blanco.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',

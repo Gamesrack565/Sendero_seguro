@@ -12,7 +12,7 @@ interface AlcorLogoProps {
 /** Logo Alcor, el mismo del ícono de la app Android. */
 export const AlcorLogo: React.FC<AlcorLogoProps> = ({ alto = 30, forma = 'simbolo', sobreOscuro = false }) => (
   <img
-    src={`/alcor-${forma === 'simbolo' ? 'mark' : 'logo'}${sobreOscuro ? '-blanco' : ''}.png`}
+    src={`/alcor-${forma === 'simbolo' ? 'mark' : 'logo'}${sobreOscuro ? '-blanco' : ''}.svg`}
     alt={forma === 'completo' ? 'Alcor · Sendero Seguro' : ''}
     aria-hidden={forma === 'simbolo' ? true : undefined}
     style={{ height: alto, width: 'auto', display: 'block', flexShrink: 0 }}

@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/public/alcor-logo-blanco.png">
-  <img src="web/public/alcor-logo.png" alt="Sendero Seguro" width="170">
+  <source media="(prefers-color-scheme: dark)" srcset="web/public/alcor-logo-blanco.svg">
+  <img src="web/public/alcor-logo.svg" alt="Sendero Seguro" width="170">
 </picture>
 
 # Sendero Seguro
