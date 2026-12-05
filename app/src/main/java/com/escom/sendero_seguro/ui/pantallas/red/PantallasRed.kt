@@ -332,11 +332,9 @@ private fun TarjetaGrupo(
     onRegenerar: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Tinta).padding(18.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("Grupo ${circulo.nombreGrupo}", style = MaterialTheme.typography.titleLarge, color = Blanco)
-            Spacer(Modifier.width(8.dp))
-            Text(listOfNotNull(escuela, "$integrantes integrante${if (integrantes == 1) "" else "s"}").joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Blanco.copy(alpha = 0.8f))
-        }
+        val nombre = circulo.nombreGrupo.let { if (it.startsWith("Grupo", ignoreCase = true)) it else "Grupo $it" }
+        Text(nombre, style = MaterialTheme.typography.titleLarge, color = Blanco)
+        Text(listOfNotNull(escuela, "$integrantes integrante${if (integrantes == 1) "" else "s"}").joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Blanco.copy(alpha = 0.8f))
         if (coordino && circulo.codigoInvitacion != null) {
             Text("Código de invitación", style = MaterialTheme.typography.bodySmall, color = Blanco.copy(alpha = 0.8f), modifier = Modifier.padding(top = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
