@@ -1,4 +1,12 @@
-# Servicios para desarrollo local: docker compose up -d
+# Sendero Seguro completo en Docker: base de datos, servidor con la consola web y datos de demostración.
+#
+#   docker compose up --build
+#
+# Al terminar de arrancar, la consola queda en http://localhost:8080 (cuentas de demostración en el README).
+# Para desarrollo (solo la base de datos): docker compose up -d postgres
+#
+# Los secretos de abajo son valores para revisar el sistema en una computadora local. Para publicarlo en
+# internet, defínelos en un archivo .env (ver .env.ejemplo) con valores propios de 32 caracteres o más.
 services:
   postgres:
     image: postgres:16
@@ -7,21 +15,70 @@ services:
       POSTGRES_DB: sendero_seguro
       POSTGRES_PASSWORD: sendero
     ports:
-      - "5432:5432"
+      - "${PUERTO_BD:-5432}:5432"
     volumes:
       - sendero-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sendero_seguro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
+  servidor:
+    build:
+      context: .
+      target: servidor
+    image: sendero-seguro/servidor
+    container_name: sendero-servidor
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/sendero_seguro
+      DB_USUARIO: postgres
+      DB_PASSWORD: sendero
+      DB_DATOS_PRUEBA: "false"
+      JWT_SECRETO: ${JWT_SECRETO:-docker-local-jwt-revisar-sendero-seguro-2026}
+      ENLACE_SECRETO: ${ENLACE_SECRETO:-docker-local-enlace-revisar-sendero-seguro}
+      REPORTES_LLAVE_AUTOR: ${REPORTES_LLAVE_AUTOR:-docker-local-autor-revisar-sendero-seguro}
+      CORS_ORIGENES: http://localhost:${PUERTO_WEB:-8080}
+      AVISOS_URL_ENLACE: http://localhost:${PUERTO_WEB:-8080}/api/v1/enlace
+      ENLACE_URL_WEBSOCKET: ws://localhost:${PUERTO_WEB:-8080}/api/v1/ws/enlace
+    ports:
+      - "${PUERTO_WEB:-8080}:8080"
+    volumes:
+      - sendero-archivos:/app/archivos
+
+  # Se ejecuta una vez al arrancar: crea las cuentas @sendero.com y 60 días de historial alrededor de ESCOM.
+  # Si los datos ya existen no hace nada, así que se puede volver a levantar sin duplicar.
+  demo:
+    build:
+      context: .
+      target: demo
+    image: sendero-seguro/demo
+    depends_on:
+      servidor:
+        condition: service_healthy
+    environment:
+      URL_BD: postgresql://postgres:sendero@postgres:5432/sendero_seguro
+      URL_API: http://servidor:8080/api/v1
+      PUERTO_WEB: ${PUERTO_WEB:-8080}
+      REPORTES_LLAVE_AUTOR: ${REPORTES_LLAVE_AUTOR:-docker-local-autor-revisar-sendero-seguro}
+    restart: "no"
+
+  # ---- Solo para desarrollo: docker compose --profile extras up -d
   redis:
     image: redis:7
     container_name: sendero-redis
+    profiles: ["extras"]
     ports:
       - "6379:6379"
 
-  # Almacén de archivos compatible con S3 (fotos, audios y exportaciones).
-  # Consola web: http://localhost:9001 (usuario sendero, contraseña sendero-s3)
+  # Almacén de archivos compatible con S3. Consola: http://localhost:9001 (usuario sendero, contraseña sendero-s3)
   s3:
     image: rustfs/rustfs:1.0.4
     container_name: sendero-s3
+    profiles: ["extras"]
     environment:
       RUSTFS_ACCESS_KEY: sendero
       RUSTFS_SECRET_KEY: sendero-s3
@@ -36,4 +93,5 @@ services:
 
 volumes:
   sendero-postgres:
+  sendero-archivos:
   sendero-s3:

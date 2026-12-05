@@ -1,0 +1,21 @@
+# Lo que no necesita la imagen de Docker (solo se arma el servidor con la consola web).
+.git
+.gradle
+.idea
+.kotlin
+**/build
+**/node_modules
+web/dist
+web/dist-consola
+app
+db
+docs
+ia
+pagina
+pruebas-carga
+pruebas-nube
+local.properties
+*.apk
+*.env
+.env
+**/.DS_Store
