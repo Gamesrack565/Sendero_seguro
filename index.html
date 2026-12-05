@@ -2,151 +2,488 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sendero Seguro</title>
-<meta name="description" content="Descarga la app Android de Sendero Seguro.">
-<meta name="theme-color" content="#D73345">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sendero Seguro · Descarga la app</title>
+<meta name="description" content="Descarga la app Android de Sendero Seguro: pide ayuda con un toque, con o sin señal.">
+<meta name="theme-color" content="#1A0F15">
+<link rel="icon" type="image/svg+xml" href="pagina/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,800;125,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  /* Paleta de la guía de estilo de la app (E3) */
+  /* Paleta de la app (guía de estilo E3), versión nocturna */
   :root {
-    --rojo: #D73345; --rojo-osc: #9E1B2B; --halo: #F9D6DA;
-    --tinta: #281620; --malva: #925E78; --lila: #E5A1E5; --lila-tinte: #F9E8F9;
-    --fondo: #F2EDEB; --texto2: #7A4E64;
+    --noche: #1A0F15; --ciruela: #2A1820; --vino: #3A1A28; --rojo: #D73345; --rojo-osc: #8E1626;
+    --halo: #F9D6DA; --lila: #E5A1E5; --hueso: #F6EEF2; --niebla: #BFA3B2; --ambar: #F2C14E;
+    --B: clamp(150px, min(24vh, 42vw), 220px);
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --fondo: #1E1218; --tinta: #F6EEF2; --texto2: #CDB0BF; --lila-tinte: #3A2533; --halo: #4A1F2A; }
-  }
-  :root[data-theme="dark"] { --fondo: #1E1218; --tinta: #F6EEF2; --texto2: #CDB0BF; --lila-tinte: #3A2533; --halo: #4A1F2A; }
-
   * { box-sizing: border-box; }
-  /* Una sola pantalla, sin desplazamiento: todo se ajusta al alto disponible */
-  html, body { height: 100%; overflow: hidden; }
-  body {
-    margin: 0;
-    background:
-      radial-gradient(60vmax 60vmax at 50% 58%, var(--lila-tinte) 0%, transparent 62%),
-      var(--fondo);
-    color: var(--tinta);
-    font: 17px/1.5 "Atkinson Hyperlegible", system-ui, sans-serif;
-  }
-  main {
-    --boton: min(228px, 27vh, 60vw);
-    height: 100vh; height: 100dvh;
-    overflow: hidden;
-    display: grid;
-    grid-template-rows: 1fr auto 1fr;
-    justify-items: center;
-    padding: clamp(16px, 4vh, 40px) 16px clamp(12px, 3vh, 28px);
-    position: relative;
-  }
+  html { background: var(--noche); scroll-behavior: smooth; }
+  body { margin: 0; color: var(--hueso); font: 17px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; background: var(--noche); overflow-x: hidden; }
+  #cielo { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--lila); outline-offset: 4px; border-radius: 6px; }
+  .capa { position: relative; z-index: 1; }
+  .ancho { width: min(1120px, 100% - clamp(36px, 8vw, 96px)); margin-inline: auto; }
+  .mono { font: 500 12.5px/1.6 "JetBrains Mono", monospace; letter-spacing: .06em; }
+  h2 { margin: 0; font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 112%; font-size: clamp(32px, 4.6vw, 58px); line-height: 1; letter-spacing: -.02em; }
+  h2 em { font-style: normal; color: var(--rojo); }
+  .entrada { margin: 16px 0 0; max-width: 46ch; color: var(--niebla); font-size: clamp(16px, 1.4vw, 19px); }
+  .tel { margin: 0; aspect-ratio: 9 / 20; border-radius: 26px; overflow: hidden; border: 6px solid #0E070B; background: #0E070B;
+         box-shadow: 0 40px 80px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(246, 238, 242, .08); }
+  .tel img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 
-  .encabezado { align-self: end; text-align: center; }
-  .marca {
-    display: inline-flex; align-items: center; gap: 8px;
-    font: 500 12px/1 "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase;
-    color: var(--malva); margin-bottom: clamp(8px, 2vh, 18px);
-  }
-  .marca img { height: 18px; width: auto; }
-  h1 {
-    margin: 0;
-    font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 125%;
-    font-size: clamp(36px, min(9vw, 10vh), 104px); line-height: .92; letter-spacing: -.02em;
-  }
-  h1 span { color: var(--rojo); }
-  .lema { margin: clamp(8px, 2vh, 18px) auto 0; max-width: 30ch; font-size: clamp(17px, 2vw, 20px); color: var(--texto2); }
+  /* Aparición al desplazarse */
+  .aparece { opacity: 0; transform: translateY(28px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .8, .2, 1); }
+  .aparece.visto { opacity: 1; transform: none; }
 
-  /* Firma: el botón de descarga es el botón de pánico de la app, con la señal de la malla saliendo de él */
-  .escena { position: relative; width: min(980px, 100%); display: grid; place-items: center; margin: clamp(10px, 4vh, 48px) 0; }
-  .boton-zona { position: relative; width: calc(var(--boton) * 1.32); height: calc(var(--boton) * 1.32); display: grid; place-items: center; }
-  .onda {
-    position: absolute; inset: 0; margin: auto; width: var(--boton); height: var(--boton); border-radius: 50%;
-    border: 2px solid var(--rojo); opacity: 0; pointer-events: none;
-    animation: onda 3.6s cubic-bezier(.2,.6,.3,1) infinite;
-  }
-  .onda:nth-child(2) { animation-delay: 1.2s; }
-  .onda:nth-child(3) { animation-delay: 2.4s; }
-  @keyframes onda { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.3); opacity: 0; } }
+  /* ============ Portada ============ */
+  .portada { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+             padding: clamp(16px, 3vh, 30px) 0 clamp(14px, 2.5vh, 26px);
+             background: radial-gradient(110vmax 70vmax at 50% 118%, rgba(90, 30, 52, .75) 0%, transparent 62%); }
+  .barra { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .barra img { height: clamp(50px, 7.5vh, 66px); width: auto; display: block; }
+  .nav { display: flex; gap: 8px; align-items: center; }
+  .nav a { font: 500 13px/1 "JetBrains Mono", monospace; letter-spacing: .04em; text-decoration: none; color: var(--niebla);
+           padding: 10px 14px; border-radius: 999px; transition: color .2s, background .2s; }
+  .nav a:hover { color: var(--hueso); background: rgba(246, 238, 242, .06); }
+  .nav .contorno { border: 1px solid rgba(246, 238, 242, .18); }
 
-  .descargar {
-    position: relative; z-index: 2;
-    width: var(--boton); height: var(--boton); border-radius: 50%;
-    display: grid; place-content: center; gap: 6px; text-align: center; text-decoration: none;
-    background: var(--rojo); color: #fff;
-    box-shadow: 0 0 0 calc(var(--boton) * .07) var(--halo), 0 24px 50px rgba(158, 27, 43, .35);
-    transition: transform .25s ease, background .25s ease;
-  }
-  .descargar:hover { transform: scale(1.04); background: #C92A3C; }
-  .descargar:active { transform: scale(.97); background: var(--rojo-osc); }
-  .descargar:focus-visible { outline: 3px solid var(--tinta); outline-offset: 22px; }
-  .descargar svg { width: calc(var(--boton) * .15); height: calc(var(--boton) * .15); justify-self: center; }
-  .descargar strong {
-    font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 125%;
-    font-size: calc(var(--boton) * .096); line-height: 1; letter-spacing: .02em;
-  }
-  .descargar small { font-size: max(12px, calc(var(--boton) * .061)); opacity: .9; }
+  .heroe { display: grid; grid-template-columns: 1.25fr auto .75fr; align-items: center; gap: clamp(12px, 3vw, 40px); padding: 2vh 0; }
+  .etiqueta { display: inline-flex; align-items: center; gap: 10px; color: var(--lila); margin-bottom: 18px; }
+  .etiqueta::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rojo); box-shadow: 0 0 0 4px rgba(215, 51, 69, .25); animation: latido 2s ease-in-out infinite; }
+  @keyframes latido { 50% { box-shadow: 0 0 0 9px rgba(215, 51, 69, 0); } }
+  h1 { margin: 0; font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 116%; font-size: clamp(40px, min(4.9vw, 9vh), 78px); line-height: .94; letter-spacing: -.028em; }
+  h1 em { font-style: normal; color: var(--rojo); display: block; }
+  h1 .nw, h1 em { white-space: nowrap; }
+  .lema { margin: 18px 0 0; max-width: 30ch; color: var(--niebla); font-size: clamp(16px, 1.45vw, 19px); }
+  .datos-heroe { margin-top: 22px; color: var(--niebla); display: grid; gap: 4px; }
+  .datos-heroe b { color: var(--hueso); font-weight: 500; }
+  .datos-heroe a { color: var(--lila); text-underline-offset: 3px; }
 
-  /* Pantallas reales de la app, a los lados del botón */
-  .pantalla {
-    position: absolute; top: 50%; width: min(190px, 26vh); border-radius: 26px;
-    border: 6px solid #281620; background: #281620;
-    box-shadow: 0 30px 60px rgba(40, 22, 32, .25);
-    overflow: hidden;
-  }
-  .pantalla img { display: block; width: 100%; }
-  .izq { left: 4%; transform: translateY(-50%) rotate(-8deg); }
-  .der { right: 4%; transform: translateY(-46%) rotate(7deg); }
+  .vitrina { position: relative; justify-self: end; width: clamp(130px, 13.5vw, 196px); }
+  .vitrina .tel { position: relative; z-index: 2; transform: rotate(5deg); }
+  .vitrina .tel.atras { position: absolute; inset: 0; z-index: 1; transform: translate(-34%, 10%) rotate(-8deg) scale(.86); filter: brightness(.55); }
 
-  .pie { align-self: start; text-align: center; color: var(--texto2); font-size: 15px; }
-  .datos { font: 500 13px/1.6 "JetBrains Mono", monospace; letter-spacing: .03em; }
-  .datos b { color: var(--tinta); font-weight: 500; }
-  .pie p { margin: clamp(4px, 1vh, 10px) auto 0; max-width: 42ch; }
+  /* ---- Firma: botón de emergencia con tapa, bisel y texto que gira ---- */
+  .consola-boton { position: relative; width: calc(var(--B) * 1.72); aspect-ratio: 1; display: grid; place-items: center; perspective: 900px; }
+  .giro { position: absolute; inset: 0; width: 100%; height: 100%; animation: giro 40s linear infinite; }
+  .giro text { font: 500 7.4px "JetBrains Mono", monospace; letter-spacing: .3em; fill: var(--niebla); text-transform: uppercase; }
+  @keyframes giro { to { transform: rotate(360deg); } }
+  .eco { position: absolute; width: calc(var(--B) * 1.24); aspect-ratio: 1; border-radius: 50%; border: 1.5px solid rgba(215, 51, 69, .6); opacity: 0; pointer-events: none; animation: eco 4.2s cubic-bezier(.15, .6, .3, 1) infinite; }
+  .eco + .eco { animation-delay: 2.1s; }
+  @keyframes eco { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.42); opacity: 0; } }
+  .enviando .eco { animation-duration: 1s; border-color: rgba(242, 193, 78, .8); }
+  .bisel { position: relative; width: calc(var(--B) * 1.24); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+    background: conic-gradient(from 210deg, #5A3546, #24131B 18%, #6B4253 34%, #2A1820 52%, #7A5263 68%, #24131B 84%, #5A3546);
+    box-shadow: 0 24px 50px -10px rgba(0, 0, 0, .8), inset 0 2px 1px rgba(255, 255, 255, .18), inset 0 -3px 6px rgba(0, 0, 0, .5); }
+  .bisel::before { content: ""; position: absolute; width: calc(var(--B) * 1.06); aspect-ratio: 1; border-radius: 50%; background: #12090E; box-shadow: inset 0 4px 10px rgba(0, 0, 0, .9); }
+  .bisel::after { content: ""; position: absolute; inset: 3.2%; border-radius: 50%; pointer-events: none; opacity: .75;
+    background: radial-gradient(circle at 50% 0%, #C9AEBB 0 2px, transparent 2.8px), radial-gradient(circle at 50% 100%, #C9AEBB 0 2px, transparent 2.8px),
+                radial-gradient(circle at 0% 50%, #C9AEBB 0 2px, transparent 2.8px), radial-gradient(circle at 100% 50%, #C9AEBB 0 2px, transparent 2.8px); }
+  .anillo { position: absolute; width: calc(var(--B) * 1.06); height: calc(var(--B) * 1.06); transform: rotate(-90deg); pointer-events: none; z-index: 1; }
+  .anillo circle { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .anillo .avance { stroke: var(--ambar); stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; filter: drop-shadow(0 0 4px rgba(242, 193, 78, .9)); }
+  .enviando .anillo .avance { opacity: 1; transition: stroke-dashoffset 1.5s linear; stroke-dashoffset: 0; }
+  .listo .anillo .avance { opacity: 1; stroke-dashoffset: 0; stroke: #8EE3A8; filter: drop-shadow(0 0 4px rgba(142, 227, 168, .9)); }
 
-  @media (max-width: 860px) {
-    .pantalla { display: none; }
+  .panico { position: relative; z-index: 2; width: var(--B); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: #fff; cursor: pointer;
+    background: radial-gradient(circle at 50% 30%, #EE5468 0%, var(--rojo) 46%, #B8233A 100%);
+    box-shadow: 0 calc(var(--B) * .05) 0 var(--rojo-osc), 0 calc(var(--B) * .05 + 2px) 0 1px rgba(0, 0, 0, .4), 0 calc(var(--B) * .1) 30px rgba(215, 51, 69, .4), inset 0 -10px 22px rgba(110, 10, 25, .45);
+    transform: translateY(calc(var(--B) * -.03)); transition: transform .16s ease, box-shadow .16s ease; -webkit-tap-highlight-color: transparent; }
+  .panico::before { content: ""; position: absolute; left: 20%; right: 20%; top: 6%; height: 32%; border-radius: 50%; background: linear-gradient(to bottom, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0)); pointer-events: none; }
+  .panico::after { content: ""; position: absolute; inset: 9%; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .2); pointer-events: none; }
+  .panico:hover { transform: translateY(calc(var(--B) * -.04)); }
+  .panico:active, .enviando .panico { transform: translateY(calc(var(--B) * .018));
+    box-shadow: 0 calc(var(--B) * .01) 0 var(--rojo-osc), 0 6px 18px rgba(215, 51, 69, .45), inset 0 8px 20px rgba(110, 10, 25, .5); }
+  .panico:focus-visible { outline: 3px solid var(--hueso); outline-offset: calc(var(--B) * .22); border-radius: 50%; }
+  .cara { grid-area: 1 / 1; display: grid; justify-items: center; gap: calc(var(--B) * .025); transition: opacity .25s, transform .25s; }
+  .cara svg { width: calc(var(--B) * .15); height: calc(var(--B) * .15); }
+  .cara .titulo { font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 110%; font-size: calc(var(--B) * .118); line-height: 1; letter-spacing: .02em; text-shadow: 0 2px 0 rgba(110, 10, 25, .45); }
+  .cara .sub { font-size: max(12.5px, calc(var(--B) * .062)); opacity: .92; }
+  .cara.hecho { opacity: 0; transform: scale(.85); }
+  .enviando .cara.normal, .listo .cara.normal { opacity: 0; transform: scale(.85); }
+  .listo .cara.hecho { opacity: 1; transform: none; }
+  .cuenta { grid-area: 1 / 1; font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 70%; font-size: calc(var(--B) * .5); line-height: 1; opacity: 0; text-shadow: 0 3px 0 rgba(110, 10, 25, .5); }
+  .cuenta.pulso { animation: numero .5s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+  @keyframes numero { 0% { opacity: 0; transform: scale(1.5); } 30% { opacity: 1; transform: scale(1); } 100% { opacity: .85; transform: scale(.94); } }
+  .listo .cuenta { visibility: hidden; }
+
+  /* Tapa de seguridad: se levanta al cargar la página */
+  .tapa { position: absolute; z-index: 3; width: calc(var(--B) * 1.12); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 34% 24%, rgba(255, 255, 255, .42), rgba(255, 255, 255, .07) 42%, rgba(249, 214, 218, .14) 100%);
+    border: 1.5px solid rgba(255, 255, 255, .4); box-shadow: inset 0 0 30px rgba(255, 255, 255, .14);
+    transform-origin: 50% -5%; animation: tapa 1.2s cubic-bezier(.65, 0, .25, 1) .8s forwards; }
+  .tapa::before { content: ""; position: absolute; top: -10px; left: 37%; right: 37%; height: 13px; border-radius: 4px; background: linear-gradient(#9C7A8A, #3E2530); }
+  @keyframes tapa { 70% { transform: rotateX(105deg); opacity: .7; } 100% { transform: rotateX(140deg) translateY(-10px); opacity: 0; visibility: hidden; } }
+
+  .centro-heroe { display: grid; justify-items: center; }
+  .estado { min-height: 1.5em; margin: 4px 0 0; text-align: center; color: var(--niebla); font-size: 15px; }
+  .estado b { color: var(--hueso); }
+
+  .bajar { justify-self: center; display: grid; justify-items: center; gap: 6px; color: var(--niebla); text-decoration: none; }
+  .bajar span { width: 22px; height: 34px; border: 1.5px solid rgba(246, 238, 242, .35); border-radius: 12px; position: relative; }
+  .bajar span::after { content: ""; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; margin-left: -1.5px; border-radius: 2px; background: var(--hueso); animation: rueda 1.8s ease-in-out infinite; }
+  @keyframes rueda { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
+
+  /* ============ Secciones ============ */
+  .seccion { padding: clamp(80px, 12vh, 140px) 0; }
+  .seccion.panel { background: linear-gradient(180deg, rgba(42, 24, 32, 0), rgba(42, 24, 32, .93) 10%, rgba(42, 24, 32, .93) 90%, rgba(42, 24, 32, 0)); }
+
+  /* Pasos: secuencia real del uso */
+  .pasos { margin-top: clamp(40px, 7vh, 72px); display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3vw, 44px); position: relative; }
+  .pasos::before { content: ""; position: absolute; top: 38px; left: 76px; right: 12%; border-top: 2px dashed rgba(229, 161, 229, .35); }
+  .paso .n { position: relative; display: inline-grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--ciruela);
+             border: 2px solid var(--rojo); font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 70%; font-size: 40px; }
+  .paso h3 { margin: 18px 0 6px; font-family: "Archivo", sans-serif; font-weight: 750; font-stretch: 105%; font-size: 23px; line-height: 1.15; }
+  .paso p { margin: 0; color: var(--niebla); max-width: 32ch; }
+  .paso .tel { margin-top: 24px; width: min(240px, 100%); }
+
+  /* Sin señal: el orden de envío de la app */
+  .dividida { display: grid; grid-template-columns: 1.15fr .85fr; gap: clamp(30px, 6vw, 90px); align-items: center; }
+  .ruta { margin: 38px 0 0; padding: 0; list-style: none; position: relative; }
+  .ruta::before { content: ""; position: absolute; left: 21px; top: 30px; bottom: 30px; width: 2px; background: rgba(229, 161, 229, .25); }
+  .ruta::after { content: ""; position: absolute; left: 17px; top: 26px; width: 10px; height: 10px; border-radius: 50%; background: var(--lila); box-shadow: 0 0 14px var(--lila); animation: viaje 5s cubic-bezier(.6, 0, .3, 1) infinite; }
+  @keyframes viaje { 0% { top: 26px; opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } 100% { top: calc(100% - 36px); opacity: 0; } }
+  .ruta li { position: relative; display: grid; grid-template-columns: 44px 1fr; gap: 16px; align-items: start; padding: 12px 0; }
+  .ruta .ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--noche); border: 1.5px solid rgba(229, 161, 229, .5); color: var(--lila); position: relative; z-index: 1; }
+  .ruta .ic svg { width: 20px; height: 20px; }
+  .ruta b { display: block; font-family: "Archivo", sans-serif; font-weight: 750; font-size: 19px; }
+  .ruta span { color: var(--niebla); }
+  .ruta li.activa .ic { background: var(--lila); color: var(--noche); border-color: var(--lila); }
+  .sinred-tel { justify-self: center; width: min(280px, 80%); transform: rotate(3deg); }
+  .sinred-tel.visto { transform: rotate(3deg); }
+
+  /* Funciones: mosaico con capturas reales */
+  .mosaico { margin-top: clamp(40px, 7vh, 72px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .tarjeta { position: relative; overflow: hidden; border-radius: 24px; padding: 26px 26px 0; min-height: 440px; display: flex; flex-direction: column;
+    background: linear-gradient(170deg, rgba(58, 26, 40, .95), rgba(26, 15, 21, .95)); border: 1px solid rgba(246, 238, 242, .08); transition: border-color .35s; }
+  .tarjeta:hover { border-color: rgba(229, 161, 229, .35); }
+  .tarjeta .mono { color: var(--lila); }
+  .tarjeta h3 { margin: 8px 0 6px; font-family: "Archivo", sans-serif; font-weight: 750; font-stretch: 105%; font-size: 22px; line-height: 1.15; }
+  .tarjeta p { margin: 0; color: var(--niebla); font-size: 15.5px; max-width: 38ch; }
+  .tarjeta .recorte { margin-top: auto; padding-top: 22px; }
+  .tarjeta .recorte .tel { width: min(230px, 82%); margin: 0 auto; aspect-ratio: 9 / 11; border-radius: 22px 22px 0 0; border-bottom: 0;
+    transition: transform .5s cubic-bezier(.2, .8, .2, 1); transform: translateY(14px); }
+  .tarjeta:hover .recorte .tel { transform: translateY(0); }
+  .tarjeta.ancha { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-content: start; }
+  .tarjeta.ancha > :not(.recorte) { grid-column: 1; }
+  .tarjeta.ancha .recorte { grid-column: 2; grid-row: 1 / span 4; align-self: end; padding-top: 0; margin-top: 0; }
+  .tarjeta.ancha .recorte .tel { aspect-ratio: 9 / 13; width: min(250px, 92%); }
+
+  /* Instalar */
+  .instalar { display: grid; grid-template-columns: 1fr auto; gap: clamp(30px, 6vw, 80px); align-items: center; }
+  .lista { margin: 34px 0 0; padding: 0; list-style: none; counter-reset: p; display: grid; gap: 16px; }
+  .lista li { counter-increment: p; display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: baseline; }
+  .lista li::before { content: counter(p); font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 70%; font-size: 32px; color: var(--rojo); line-height: 1; }
+  .lista span { color: var(--niebla); }
+  .cta { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 34px; border-radius: 28px; background: rgba(42, 24, 32, .8); border: 1px solid rgba(246, 238, 242, .08); }
+  .boton-chico { display: inline-flex; align-items: center; gap: 12px; padding: 18px 30px; border-radius: 999px; text-decoration: none; background: var(--rojo); color: #fff;
+    font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 110%; font-size: 18px; letter-spacing: .02em;
+    box-shadow: 0 6px 0 var(--rojo-osc), 0 16px 30px rgba(215, 51, 69, .35); transition: transform .15s, box-shadow .15s; }
+  .boton-chico:hover { transform: translateY(-2px); }
+  .boton-chico:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--rojo-osc), 0 8px 16px rgba(215, 51, 69, .35); }
+  .boton-chico svg { width: 20px; height: 20px; }
+  .cta small { color: var(--niebla); }
+  .cta small a { color: var(--lila); text-underline-offset: 3px; }
+  .iphone { max-width: 30ch; padding: 10px 16px; border-radius: 14px; border: 1px dashed rgba(246, 238, 242, .22); color: var(--niebla); font-size: 14.5px; }
+
+
+  /* ============ Adaptación ============ */
+  @media (max-width: 1080px) { .mosaico { grid-template-columns: repeat(2, 1fr); } .tarjeta.ancha { grid-template-columns: 1.1fr .9fr; } }
+  @media (max-width: 900px) {
+    .heroe { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 4px; }
+    .lema { margin-inline: auto; }
+    .vitrina { display: none; }
+    .datos-heroe { justify-items: center; }
+    .nav a:not(.contorno) { display: none; }
+    .pasos { grid-template-columns: 1fr; gap: 44px; }
+    .pasos::before { display: none; }
+    .paso { display: grid; grid-template-columns: 76px 1fr; column-gap: 18px; }
+    .paso .n { grid-row: span 2; }
+    .paso h3 { margin-top: 8px; }
+    .paso .tel { grid-column: 2; width: min(220px, 80%); }
+    .dividida, .instalar { grid-template-columns: 1fr; }
+    .sinred-tel { width: 62%; }
   }
-  @media (max-height: 560px) {
-    .pie p { display: none; }
+  @media (max-width: 560px) {
+    .mosaico { grid-template-columns: 1fr; }
+    .tarjeta.ancha { grid-column: auto; display: flex; }
+    .tarjeta.ancha .recorte { margin-top: auto; padding-top: 22px; }
+    .tarjeta { min-height: 400px; }
+    .nav .contorno { font-size: 12px; padding: 9px 12px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .onda { animation: none; opacity: .18; transform: scale(1.35); }
-    .onda:nth-child(2) { transform: scale(1.7); opacity: .1; }
-    .onda:nth-child(3) { display: none; }
-    .descargar { transition: none; }
+    html { scroll-behavior: auto; }
+    .aparece { opacity: 1; transform: none; transition: none; }
+    .giro, .eco, .ruta::after, .etiqueta::before, .bajar span::after { animation: none; }
+    .eco { opacity: .2; }
+    .tapa { display: none; }
+    .panico, .tarjeta .recorte .tel { transition: none; }
   }
 </style>
-<link rel="icon" type="image/png" href="pagina/alcor-icono.png">
 </head>
 <body>
-<main>
-  <header class="encabezado">
-    <div class="marca">
-      <img src="pagina/alcor.png" alt="" aria-hidden="true">
-      ESCOM · IPN
-    </div>
-    <h1>Sendero<br><span>Seguro</span></h1>
-    <p class="lema">Pide ayuda con un toque, con o sin señal.</p>
+<canvas id="cielo" aria-hidden="true"></canvas>
+
+<section class="portada capa" id="pagina">
+  <header class="barra ancho">
+    <img src="pagina/alcor-logo-blanco.svg" alt="Alcor · Sendero Seguro">
+    <nav class="nav">
+      <a href="#como">Cómo funciona</a>
+      <a href="#instalar">Instalar</a>
+      <a class="contorno" href="https://sendero-seguro-bse3efh5ddexczcx.mexicocentral-01.azurewebsites.net">Consola de operadores ↗</a>
+    </nav>
   </header>
 
-  <div class="escena">
-    <figure class="pantalla izq" aria-hidden="true"><img src="pagina/a07.jpg" alt=""></figure>
-    <div class="boton-zona">
-      <span class="onda"></span><span class="onda"></span><span class="onda"></span>
-      <a class="descargar" href="https://github.com/Gamesrack565/Sendero_seguro/releases/latest/download/SenderoSeguro.apk" download>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
-        <strong>DESCARGAR</strong>
-        <small>App para Android</small>
-      </a>
+  <div class="heroe ancho">
+    <div class="titular">
+      <div class="etiqueta mono">ESCOM · IPN · App para Android</div>
+      <h1><span class="nw">Pide ayuda</span> <em>con un toque.</em></h1>
+      <p class="lema">La alerta llega a la unidad más cercana y a tu red de apoyo, aunque no tengas señal.</p>
+      <div class="datos-heroe mono">
+        <div><b>v0.4.3</b> · 141 MB · Android 8.0 o superior</div>
+        <a href="https://github.com/Gamesrack565/Sendero_seguro/releases/latest/download/SenderoSeguro-arm64.apk" download>Versión ligera de 79 MB</a>
+      </div>
     </div>
-    <figure class="pantalla der" aria-hidden="true"><img src="pagina/a17.jpg" alt=""></figure>
+
+    <div class="centro-heroe">
+      <div class="consola-boton">
+        <svg class="giro" viewBox="0 0 200 200" aria-hidden="true">
+          <defs><path id="circulo" d="M100,100 m-90,0 a90,90 0 1,1 180,0 a90,90 0 1,1 -180,0"/></defs>
+          <text><textPath href="#circulo" textLength="560">Descarga Sendero Seguro · Gratis · Android 8.0 o superior · Con o sin señal ·</textPath></text>
+        </svg>
+        <span class="eco"></span><span class="eco"></span>
+        <div class="bisel">
+          <svg class="anillo" viewBox="0 0 100 100" aria-hidden="true"><circle class="avance" cx="50" cy="50" r="48" pathLength="100"/></svg>
+          <a class="panico" id="panico" href="https://github.com/Gamesrack565/Sendero_seguro/releases/latest/download/SenderoSeguro.apk" download>
+            <span class="cara normal">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+              <span class="titulo">DESCARGAR</span>
+              <span class="sub">App para Android</span>
+            </span>
+            <span class="cuenta" id="cuenta" aria-hidden="true"></span>
+            <span class="cara hecho" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              <span class="titulo">EN CAMINO</span>
+              <span class="sub">Revisa tus descargas</span>
+            </span>
+          </a>
+        </div>
+        <div class="tapa" aria-hidden="true"></div>
+      </div>
+      <p class="estado" id="estado" aria-live="polite">Un toque y la descarga empieza.</p>
+    </div>
+
+    <div class="vitrina" aria-hidden="true">
+      <figure class="tel atras"><img src="pagina/alerta.jpg" alt=""></figure>
+      <figure class="tel"><img src="pagina/inicio.jpg" alt=""></figure>
+    </div>
   </div>
 
-  <footer class="pie">
-    <div class="datos"><b>v0.4.2</b> · APK 134 MB · Android 8.0 o superior</div>
-    <p>Al abrir el archivo, Android puede pedirte permitir la instalación desde este origen.</p>
-  </footer>
-</main>
+  <a class="bajar mono" href="#como"><span></span>Cómo funciona</a>
+</section>
+
+<section class="seccion panel capa" id="como">
+  <div class="ancho">
+    <h2 class="aparece">Así pides ayuda.</h2>
+    <p class="entrada aparece">Tres momentos, y ninguno te pide desbloquear el teléfono ni buscar un número.</p>
+    <div class="pasos">
+      <article class="paso aparece">
+        <span class="n">1</span>
+        <h3>Toca PEDIR AYUDA</h3>
+        <p>O presiona 5 veces el botón de encendido. Funciona con la pantalla bloqueada.</p>
+        <figure class="tel"><img src="pagina/inicio.jpg" alt="Pantalla de inicio con el botón PEDIR AYUDA" loading="lazy"></figure>
+      </article>
+      <article class="paso aparece">
+        <span class="n">2</span>
+        <h3>Tienes 5 segundos</h3>
+        <p>Elige qué pasa, díctalo o cancela con tu PIN. Si no eliges, se envía igual.</p>
+        <figure class="tel"><img src="pagina/cuenta.jpg" alt="Cuenta regresiva con los tipos de incidente" loading="lazy"></figure>
+      </article>
+      <article class="paso aparece">
+        <span class="n">3</span>
+        <h3>Llega la ayuda</h3>
+        <p>La unidad más cercana y tu red de apoyo siguen tu ubicación en vivo.</p>
+        <figure class="tel"><img src="pagina/alerta.jpg" alt="Alerta activa con la unidad asignada" loading="lazy"></figure>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="seccion capa">
+  <div class="ancho dividida">
+    <div>
+      <h2 class="aparece">Sin señal, <em>también llega.</em></h2>
+      <p class="entrada aparece">Tu teléfono prueba un camino tras otro hasta que la alerta sale. Tú no haces nada distinto.</p>
+      <ol class="ruta aparece">
+        <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg></span><div><b>Internet</b><span>Directo al servidor, en segundos.</span></div></li>
+        <li class="activa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8.3M18 8l-5 8.3"/></svg></span><div><b>Malla Bluetooth</b><span>Salta de teléfono en teléfono con Sendero Seguro hasta uno con internet.</span></div></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span><div><b>SMS</b><span>Un mensaje codificado llega a la pasarela del sistema.</span></div></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/></svg></span><div><b>Guardar y reintentar</b><span>Se queda en tu teléfono y sale sola al volver la señal.</span></div></li>
+      </ol>
+    </div>
+    <figure class="tel sinred-tel"><img src="pagina/sinred.jpg" alt="Pantalla de conectividad en modo malla" loading="lazy"></figure>
+  </div>
+</section>
+
+<section class="seccion panel capa">
+  <div class="ancho">
+    <h2 class="aparece">Cuida todo tu trayecto.</h2>
+    <p class="entrada aparece">Antes de salir, en el camino y con la gente que te conoce.</p>
+    <div class="mosaico">
+      <article class="tarjeta ancha aparece">
+        <span class="mono">Mapa · IA</span>
+        <h3>Pronóstico de zonas de riesgo</h3>
+        <p>Riesgo estimado para los próximos 14 días por franja horaria, con sus motivos.</p>
+        <div class="recorte"><figure class="tel"><img src="pagina/pronostico.jpg" alt="Mapa con el pronóstico de riesgo" loading="lazy"></figure></div>
+      </article>
+      <article class="tarjeta aparece">
+        <span class="mono">Sin conexión</span>
+        <h3>Ruta segura</h3>
+        <p>La compara con la más corta y te dice qué zonas evita.</p>
+        <div class="recorte"><figure class="tel"><img src="pagina/ruta.jpg" alt="Ruta segura comparada con la más corta" loading="lazy"></figure></div>
+      </article>
+      <article class="tarjeta aparece">
+        <span class="mono">Comunidad</span>
+        <h3>Reportes revisados</h3>
+        <p>Lo que otros vieron cerca, con ubicación aproximada.</p>
+        <div class="recorte"><figure class="tel"><img src="pagina/reportes.jpg" alt="Reportes de la comunidad" loading="lazy"></figure></div>
+      </article>
+      <article class="tarjeta ancha aparece">
+        <span class="mono">Red de apoyo</span>
+        <h3>Tu círculo escolar y tus contactos</h3>
+        <p>Si alguien de tu grupo pide ayuda, todos reciben aviso con su ubicación. Quien no tiene la app lo recibe por SMS.</p>
+        <div class="recorte"><figure class="tel"><img src="pagina/circulo.jpg" alt="Integrantes del círculo escolar" loading="lazy"></figure></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="seccion capa" id="instalar">
+  <div class="ancho instalar">
+    <div>
+      <h2 class="aparece">Instálala en <em>un minuto.</em></h2>
+      <ol class="lista aparece">
+        <li><div><b>Descarga el archivo.</b> <span>Es la app oficial, firmada por el equipo del proyecto.</span></div></li>
+        <li><div><b>Ábrelo desde tus descargas.</b> <span>Android te pedirá permitir instalar apps de este origen.</span></div></li>
+        <li><div><b>Crea tu cuenta y tu PIN.</b> <span>Desde ese momento el botón funciona aunque no tengas internet.</span></div></li>
+      </ol>
+    </div>
+    <div class="cta aparece">
+      <a class="boton-chico" href="https://github.com/Gamesrack565/Sendero_seguro/releases/latest/download/SenderoSeguro.apk" download>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+        Descargar v0.4.3
+      </a>
+      <small class="mono">141 MB · <a href="https://github.com/Gamesrack565/Sendero_seguro/releases/latest/download/SenderoSeguro-arm64.apk" download>versión ligera de 79 MB</a></small>
+      <div class="iphone">¿Tienes iPhone? La versión para iOS es el siguiente paso del proyecto.</div>
+    </div>
+  </div>
+</section>
+
+
+<script>
+(() => {
+  const lienzo = document.getElementById('cielo'), ctx = lienzo.getContext('2d');
+  const pagina = document.getElementById('pagina'), boton = document.getElementById('panico');
+  const estado = document.getElementById('estado'), cuenta = document.getElementById('cuenta');
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H, estrellas = [], aristas = [], onda = null, animando = false;
+
+  // Cielo con semilla fija: es el mismo en cada visita
+  let s = 565;
+  const azar = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  function armar() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    lienzo.width = W * dpr; lienzo.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    s = 565; estrellas = [];
+    const n = Math.round(Math.min(160, W * H / 8500));
+    for (let i = 0; i < n; i++)
+      estrellas.push({ x: azar() * W, y: azar() * H, r: .5 + azar() * 1.3, f: azar() * 6.28, v: .4 + azar() * .9, brillante: azar() < .08, luz: 0 });
+    aristas = [];
+    const lim = Math.max(110, Math.min(W, H) / 5.5);
+    estrellas.forEach((a, i) => {
+      estrellas.map((b, j) => [j, Math.hypot(a.x - b.x, a.y - b.y)]).filter(([j, d]) => j > i && d < lim)
+        .sort((p, q) => p[1] - q[1]).slice(0, 3).forEach(([j]) => aristas.push({ a: i, b: j }));
+    });
+    if (quieto) requestAnimationFrame(cuadro);
+  }
+  // Estrella de cuatro puntas, como la del logo
+  function destello(x, y, r, alfa) {
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = alfa; ctx.beginPath();
+    for (let k = 0; k < 4; k++) { ctx.rotate(Math.PI / 2); ctx.moveTo(0, -r * 4); ctx.quadraticCurveTo(r * .35, -r * .35, r * 4, 0); }
+    ctx.fill(); ctx.restore();
+  }
+  function cuadro(t) {
+    ctx.clearRect(0, 0, W, H);
+    // Onda de la malla: sale del botón y enciende líneas y estrellas a su paso
+    if (onda) {
+      const radio = (t - onda.t0) * .9, o = onda.o;
+      ctx.lineWidth = 1;
+      for (const e of aristas) {
+        const A = estrellas[e.a], B = estrellas[e.b];
+        const dA = Math.hypot(A.x - o.x, A.y - o.y), dB = Math.hypot(B.x - o.x, B.y - o.y);
+        const cerca = Math.min(dA, dB), lejos = Math.max(dA, dB);
+        if (cerca > radio) continue;
+        const avance = Math.min(1, (radio - cerca) / Math.max(1, lejos - cerca));
+        const alfa = Math.max(0, .4 - (radio - cerca) / 900 * .38);
+        if (alfa <= 0) continue;
+        const [P, Q] = dA < dB ? [A, B] : [B, A];
+        ctx.strokeStyle = `rgba(229,161,229,${alfa})`;
+        ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(P.x + (Q.x - P.x) * avance, P.y + (Q.y - P.y) * avance); ctx.stroke();
+      }
+      for (const e of estrellas) { const d = Math.hypot(e.x - o.x, e.y - o.y); if (d < radio && d > radio - 140) e.luz = 1; }
+      if (radio > Math.hypot(W, H) + 900) onda = null;
+    }
+    const seg = t / 1000;
+    for (const e of estrellas) {
+      const alfa = Math.min(1, (quieto ? .7 : .45 + .4 * Math.sin(seg * e.v + e.f)) + e.luz * .8);
+      ctx.fillStyle = e.luz > .05 ? `rgb(${246 - 17 * e.luz},${238 - 77 * e.luz},${242 - 13 * e.luz})` : '#F6EEF2';
+      if (e.brillante) destello(e.x, e.y, e.r * .9, alfa * .9);
+      else { ctx.globalAlpha = alfa * .8; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
+      e.luz *= .965;
+    }
+    if (!quieto) requestAnimationFrame(cuadro);
+  }
+
+  function descargar(href) {
+    const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // El botón hace la misma cuenta regresiva que la app y después descarga
+  boton.addEventListener('click', ev => {
+    ev.preventDefault();
+    if (animando) return;
+    if (quieto) { descargar(boton.href); estado.innerHTML = '<b>Descargando.</b> Ábrela desde tus descargas para instalarla.'; return; }
+    animando = true;
+    pagina.classList.add('enviando');
+    const b = boton.getBoundingClientRect();
+    onda = { o: { x: b.left + b.width / 2, y: b.top + b.height / 2 }, t0: performance.now() };
+    let n = 3;
+    const paso = () => {
+      if (n > 0) {
+        cuenta.textContent = n; cuenta.classList.remove('pulso'); void cuenta.offsetWidth; cuenta.classList.add('pulso');
+        estado.textContent = ['', 'Casi listo…', 'Buscando el archivo…', 'Enviando señal…'][n];
+        n--; setTimeout(paso, 500);
+      } else {
+        pagina.classList.replace('enviando', 'listo');
+        estado.innerHTML = '<b>Descargando.</b> Ábrela desde tus descargas para instalarla.';
+        descargar(boton.href);
+        setTimeout(() => { pagina.classList.remove('listo'); cuenta.classList.remove('pulso'); estado.textContent = 'Un toque y la descarga empieza.'; animando = false; }, 4500);
+      }
+    };
+    paso();
+  });
+
+  // Aparición de las secciones al desplazarse
+  const vigia = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); vigia.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.aparece').forEach((el, i) => { el.style.transitionDelay = (i % 4) * 90 + 'ms'; vigia.observe(el); });
+
+  addEventListener('resize', armar);
+  armar();
+  requestAnimationFrame(cuadro);
+})();
+</script>
 </body>
 </html>
