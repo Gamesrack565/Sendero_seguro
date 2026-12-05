@@ -144,7 +144,7 @@ flowchart LR
 | **App Android** | Kotlin 2.2, Jetpack Compose, Room, WorkManager, Retrofit, MapLibre, Bluetooth LE |
 | **Servidor** | Kotlin, Ktor 3.6 (Netty), PostgreSQL 16, Flyway, HikariCP, Argon2id, JWT, PDFBox |
 | **Consola web** | React 18, TypeScript, Vite, Leaflet, PWA (Workbox) |
-| **IA** | Python y NumPy para entrenar; inferencia en Kotlin desde modelos exportados a JSON |
+| **IA** | Python (scikit-learn y NumPy) para entrenar; inferencia en Kotlin desde modelos exportados a JSON |
 | **Nube** | Azure App Service B1 (Java 21), Azure Database for PostgreSQL, Azure Blob Storage, Azure Monitor |
 | **Avisos** | Firebase Cloud Messaging y SMS Gateway for Android |
 
